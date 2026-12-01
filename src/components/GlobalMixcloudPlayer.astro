@@ -2,6 +2,10 @@
 ---
 const sets = [
   {
+    title: "ITCHY LEMON Fresh Beats #43",
+    url: "https://www.mixcloud.com/ITCHY_LEMON_DjProducer/itchy-lemon-fresh-beats-43/",
+  },
+  {
     title: "ITCHY LEMON Fresh Beats #42",
     url: "https://www.mixcloud.com/ITCHY_LEMON_DjProducer/itchy-lemon-fresh-beats-42/",
   },
@@ -337,14 +341,14 @@ const featuredSet = playerSets[0];
   let widgetIsReady = false;
 
   // Keep the visitor's selected show when the catalogue grows.
-  // Older visits stored only the numeric index, which moves by +1 with #42.
+  // Older visits stored only the numeric index, which moves by +2 with #42 and #43.
   const savedKey = localStorage.getItem(storageKeys.key);
   const savedIndex = localStorage.getItem(storageKeys.index);
 
   let currentIndex = savedKey
     ? sets.findIndex((set) => set.key === savedKey)
     : savedIndex !== null
-      ? Number(savedIndex) + 1
+      ? Number(savedIndex) + 2
       : 0;
 
   if (!Number.isInteger(currentIndex) || !sets[currentIndex]) {
