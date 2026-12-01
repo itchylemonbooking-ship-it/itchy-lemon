@@ -7,10 +7,18 @@ import MetaPixel from "../components/MetaPixel.astro";
 
 const radioShows = [
   {
+    number: "#43",
+    year: "2026",
+    title: "Fresh Beats Radio Show #43",
+    meta: "December 2026 · New episode",
+    type: "Radio Show",
+    url: "https://www.mixcloud.com/ITCHY_LEMON_DjProducer/itchy-lemon-fresh-beats-43/",
+  },
+  {
     number: "#42",
     year: "2026",
     title: "Fresh Beats Radio Show #42",
-    meta: "2026 · New episode",
+    meta: "November 2026",
     type: "Radio Show",
     url: "https://www.mixcloud.com/ITCHY_LEMON_DjProducer/itchy-lemon-fresh-beats-42/",
   },
@@ -948,7 +956,7 @@ const enhancedRadioShows = radioShows.map((set) => ({
       };
 
       // Prefer the saved Mixcloud key. Existing visitors only have an index;
-      // their old index is shifted by one because #42 is the new first item.
+      // their old index is shifted by two for #42 and #43.
       const savedKey = localStorage.getItem("itchyLemonPlayerKey");
       const savedIndex = localStorage.getItem("itchyLemonPlayerIndex");
       const savedKeyIndex = savedKey
@@ -957,7 +965,7 @@ const enhancedRadioShows = radioShows.map((set) => ({
       const initialIndex = savedKeyIndex >= 0
         ? savedKeyIndex
         : savedIndex !== null && !savedKey
-          ? Number(savedIndex) + 1
+          ? Number(savedIndex) + 2
           : 0;
 
       updateActiveCard(initialIndex >= 0 && initialIndex < setCards.length ? initialIndex : 0);
