@@ -1,5 +1,6 @@
 // Static-site integrity checks. Runs after "astro build", without network access.
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
@@ -173,3 +174,90 @@ assert.deepEqual(
 
 console.log("Static-site audit passed: " + routes.length + " routes, " +
   htmlFiles.length + " HTML pages, " + checkedLinks + " local references.");
+
+
+// Exercise the actual generated consent controller in a network-free DOM harness.
+const consentScripts = [...read("index.html").matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+const consentScript = consentScripts.find((match) => match[1].includes("itchyLemonCloudflareAnalyticsConsentV1"))?.[1];
+assert.ok(consentScript, "Missing Cloudflare consent controller");
+const cfKey = "itchyLemonCloudflareAnalyticsConsentV1";
+const oldKey = "itchyLemonTrackingConsentV2";
+function consentHarness(initial = {}, hostname = "itchylemon.com") {
+  const values = new Map(Object.entries(initial));
+  const nodes = new Map();
+  const scripts = [];
+  const events = [];
+  let reloads = 0;
+  let ready;
+  const listeners = {};
+  const node = (selector) => {
+    if (!nodes.has(selector)) nodes.set(selector, { hidden: true, handlers: {}, textContent: "", addEventListener(name, fn) { this.handlers[name] = fn; } });
+    return nodes.get(selector);
+  };
+  const doc = {
+    querySelector: node,
+    createElement() { return { setAttribute(key, value) { this[key] = value; }, remove() { this.removed = true; } }; },
+    head: { appendChild(script) { scripts.push(script); } },
+    getElementById(id) { return scripts.find((s) => s.id === id); },
+    addEventListener(name, fn) { if (name === "DOMContentLoaded") ready = fn; },
+    cookie: "",
+  };
+  const window = {
+    fbq(...args) { events.push(args); },
+    addEventListener(name, fn) { listeners[name] = fn; },
+    dispatchEvent(event) { events.push([event.type, event.detail]); },
+  };
+  runInNewContext(consentScript, {
+    document: doc, window,
+    location: { hostname, reload() { reloads += 1; } },
+    localStorage: { getItem(key) { return values.get(key) ?? null; }, setItem(key, value) { values.set(key, value); }, removeItem(key) { values.delete(key); } },
+    CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
+  });
+  assert.ok(ready);
+  ready();
+  return { values, nodes, scripts, events, listeners, click(selector) { node(selector).handlers.click(); }, count() { return scripts.filter(s => s.id === "il-cf-analytics").length; }, reloads() { return reloads; } };
+}
+const fresh = consentHarness();
+assert.equal(fresh.count(), 0, "Cloudflare loaded before a choice");
+fresh.click("[data-cf-consent-reject]");
+assert.equal(fresh.count(), 0);
+assert.equal(fresh.values.get(cfKey), "denied");
+assert.equal(fresh.values.has(oldKey), false, "Cloudflare choice changes existing tracking");
+fresh.click("[data-meta-consent-accept]");
+assert.equal(fresh.count(), 0);
+assert.equal(fresh.values.get(oldKey), "granted");
+const legacy = consentHarness({ [oldKey]: "granted" });
+assert.equal(legacy.count(), 0, "Legacy grant must not imply Cloudflare consent");
+assert.equal(legacy.nodes.get("[data-meta-consent-group]").hidden, true);
+assert.equal(legacy.nodes.get("[data-cf-consent-group]").hidden, false);
+legacy.click("[data-cf-consent-accept]");
+assert.equal(legacy.count(), 1);
+assert.equal(legacy.values.get(oldKey), "granted");
+legacy.click("[data-meta-consent-settings]");
+legacy.click("[data-cf-consent-accept]");
+assert.equal(legacy.count(), 1, "Duplicate manual beacon");
+legacy.click("[data-meta-consent-settings]");
+legacy.click("[data-cf-consent-reject]");
+assert.equal(legacy.values.get(cfKey), "denied");
+assert.equal(legacy.values.get(oldKey), "granted");
+assert.equal(legacy.reloads(), 1);
+assert.equal(consentHarness({ [cfKey]: "denied", [oldKey]: "granted" }).count(), 0);
+assert.equal(consentHarness({ [cfKey]: "granted", [oldKey]: "denied" }).count(), 1);
+assert.equal(consentHarness({ [cfKey]: "granted" }, "www.itchylemon.com").count(), 1);
+assert.equal(consentHarness({ [cfKey]: "granted" }, "preview.itchy-lemon.pages.dev").count(), 0);
+const revoked = consentHarness({ [cfKey]: "granted" });
+revoked.values.set(cfKey, "denied");
+revoked.listeners.storage({ key: cfKey });
+assert.equal(revoked.reloads(), 1);
+for (const route of routes) {
+  const file = route === "/" ? "index.html" : join(route.slice(1), "index.html");
+  const html = read(file);
+  // Public pages with the existing privacy controls must carry the new service choice.
+  if (html.includes("data-meta-consent-accept")) {
+    assert.ok(html.includes("data-cf-consent-accept"), "Missing Cloudflare choice: " + route);
+    assert.ok(html.includes("data-cf-consent-reject"), "Missing Cloudflare rejection: " + route);
+  }
+  assert.doesNotMatch(html, /<script\b[^>]*\bsrc=["']https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js/i, "Unconditional beacon in static build: " + route);
+}
+assert.match(read("privacy-policy/index.html"), /Cloudflare Web Analytics/);
+console.log("Cloudflare consent smoke tests passed (fresh, legacy, independent choices, rejection, repeat grant, revocation, cross-tab, preview host).");

@@ -4,6 +4,47 @@
     const consentKey = "itchyLemonTrackingConsentV2";
 
     let metaPixelLoaded = false;
+    const cloudflareConsentKey = "itchyLemonCloudflareAnalyticsConsentV1";
+    const officialHost = ["itchylemon.com", "www.itchylemon.com"].includes(location.hostname);
+    let cloudflareLoaded = false;
+    const readCloudflareConsent = () => {
+      try { return localStorage.getItem(cloudflareConsentKey); } catch { return null; }
+    };
+    let cloudflareChoice = readCloudflareConsent();
+    const storeCloudflareConsent = (choice) => {
+      cloudflareChoice = choice;
+      try { localStorage.setItem(cloudflareConsentKey, choice); } catch {
+        // If a persistent grant cannot be overwritten, try removing it.
+        if (choice === "denied") { try { localStorage.removeItem(cloudflareConsentKey); } catch {} }
+      }
+    };
+    const loadCloudflareAnalytics = () => {
+      if (!officialHost || cloudflareChoice !== "granted" || cloudflareLoaded) return;
+      const script = document.createElement("script");
+      script.id = "il-cf-analytics";
+      script.type = "module";
+      script.src = "https://static.cloudflareinsights.com/beacon.min.js";
+      script.setAttribute("data-cf-beacon", JSON.stringify({ token: "ef7f0b34e9da44be8d7dd4f12055e3fd", spa: false }));
+      cloudflareLoaded = true;
+      document.head.appendChild(script);
+    };
+    const revokeCloudflareAnalytics = () => {
+      if (cloudflareLoaded) {
+        // Reload the document to remove the SDK and its event listeners.
+        document.getElementById("il-cf-analytics")?.remove();
+        location.reload();
+      }
+    };
+    if (cloudflareChoice === "granted") loadCloudflareAnalytics();
+    window.addEventListener("storage", (event) => {
+      if (event.key === cloudflareConsentKey || event.key === null) {
+        cloudflareChoice = readCloudflareConsent();
+        if (cloudflareChoice !== "granted") revokeCloudflareAnalytics();
+      }
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted && cloudflareLoaded && readCloudflareConsent() !== "granted") location.reload();
+    });
 
     const getStoredConsent = () => {
       try {
@@ -116,53 +157,59 @@
         return;
       }
 
+      const cfAccept = document.querySelector("[data-cf-consent-accept]");
+      const cfReject = document.querySelector("[data-cf-consent-reject]");
+      const metaGroup = document.querySelector("[data-meta-consent-group]");
+      const cfGroup = document.querySelector("[data-cf-consent-group]");
+      const metaStatus = document.querySelector("[data-meta-consent-status]");
+      const cfStatus = document.querySelector("[data-cf-consent-status]");
+      let metaChoice = getStoredConsent();
+      let editing = false;
+      const decided = (choice) => choice === "granted" || choice === "denied";
       const updateConsentInterface = () => {
-        const consent = getStoredConsent();
+        const bothDecided = decided(metaChoice) && decided(cloudflareChoice);
+        if (metaStatus) metaStatus.textContent = decided(metaChoice) ? (metaChoice === "granted" ? "Accepted" : "Rejected") : "Not selected";
+        if (cfStatus) cfStatus.textContent = decided(cloudflareChoice) ? (cloudflareChoice === "granted" ? "Accepted" : "Rejected") : "Not selected";
+        if (metaGroup) metaGroup.hidden = !editing && decided(metaChoice);
+        if (cfGroup) cfGroup.hidden = !editing && decided(cloudflareChoice);
+        banner.hidden = !editing && bothDecided;
+        if (settingsButton) settingsButton.hidden = !banner.hidden;
+      };
 
-        if (consent === "granted" || consent === "denied") {
-          banner.hidden = true;
-
-          if (settingsButton) {
-            settingsButton.hidden = false;
-          }
-
-          return;
-        }
-
-        banner.hidden = false;
-
-        if (settingsButton) {
-          settingsButton.hidden = true;
-        }
+      const finishChoice = () => {
+        editing = false;
+        updateConsentInterface();
       };
 
       acceptButton?.addEventListener("click", () => {
+        metaChoice = "granted";
         storeConsent("granted");
-
         loadMetaPixel();
-
-        banner.hidden = true;
-
-        if (settingsButton) {
-          settingsButton.hidden = false;
-        }
+        finishChoice();
       });
 
       rejectButton?.addEventListener("click", () => {
+        metaChoice = "denied";
         storeConsent("denied");
-
         revokeMetaPixel();
+        finishChoice();
+      });
 
-        banner.hidden = true;
+      cfAccept?.addEventListener("click", () => {
+        storeCloudflareConsent("granted");
+        loadCloudflareAnalytics();
+        finishChoice();
+      });
 
-        if (settingsButton) {
-          settingsButton.hidden = false;
-        }
+      cfReject?.addEventListener("click", () => {
+        storeCloudflareConsent("denied");
+        finishChoice();
+        revokeCloudflareAnalytics();
       });
 
       settingsButton?.addEventListener("click", () => {
-        banner.hidden = false;
-        settingsButton.hidden = true;
+        editing = true;
+        updateConsentInterface();
       });
 
       updateConsentInterface();
@@ -182,13 +229,21 @@
       <strong>Privacy preferences</strong>
 
       <p>
-        We use HubSpot analytics and the Meta Pixel to measure website visits
-        and advertising performance. You can accept or reject this tracking.
+        Choose separately whether to allow Cloudflare Web Analytics (website usage and performance, without measurement cookies) and HubSpot analytics with Meta Pixel (website visits and advertising). Both are optional. You can change your choices at any time.
         <a href="/privacy-policy">Privacy Policy</a>
       </p>
     </div>
 
-    <div class="meta-consent__actions">
+    <div class="meta-consent__group" data-cf-consent-group>
+      <p class="meta-consent__service">Cloudflare Web Analytics <span data-cf-consent-status aria-live="polite"></span></p>
+      <div class="meta-consent__actions">
+        <button class="meta-consent__button" type="button" data-cf-consent-reject>Reject</button>
+        <button class="meta-consent__button meta-consent__button--accept" type="button" data-cf-consent-accept>Accept</button>
+      </div>
+    </div>
+    <div class="meta-consent__group" data-meta-consent-group>
+      <p class="meta-consent__service">HubSpot analytics &amp; Meta Pixel <span data-meta-consent-status aria-live="polite"></span></p>
+      <div class="meta-consent__actions">
       <button
         class="meta-consent__button"
         type="button"
@@ -204,6 +259,7 @@
       >
         Accept
       </button>
+      </div>
     </div>
   </div>
 </div>
@@ -251,8 +307,8 @@
 
   .meta-consent__content {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 22px;
+    grid-template-columns: 1fr;
+    gap: 14px;
     align-items: center;
     padding: 20px;
   }
@@ -278,6 +334,10 @@
     text-decoration: none;
   }
 
+  .meta-consent__group[hidden] { display: none; }
+  .meta-consent__group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .meta-consent__service { margin: 0; font-size: 13px; }
+  .meta-consent__service span { display: block; color: rgba(244, 244, 240, 0.72); font-size: 12px; }
   .meta-consent__actions {
     display: flex;
     gap: 10px;
