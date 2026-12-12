@@ -517,6 +517,17 @@ body {background:#101010;color:#fff}
 .track-card {grid-template-rows:min-content min-content min-content minmax(0,1fr) auto auto auto}
 @media(max-width:980px){.track-card{grid-template-columns:150px minmax(0,1fr)}.track-cover{width:150px}}
 @media(max-width:520px){.track-card{grid-template-columns:min(150px,40%) minmax(0,1fr);gap:8px 12px}.track-cover{width:100%}}
+/* Compact player alongside artwork; matching audio format cards */
+.store-player {grid-column:2;grid-row:4;align-self:start;margin-top:8px}
+.audio-products {grid-row:5}
+.producer-products {grid-row:6}
+.track-card {grid-template-rows:min-content min-content min-content minmax(0,1fr) auto auto}
+.audio-product.lossless {background:#101010;color:#d8ff3e;border-color:#d8ff3e;border-width:.5px}
+.audio-product.lossless .purchase {color:#d8ff3e;border:0}
+.demo-dialog {background:#191919;color:white;border:1px solid #d8ff3e;border-radius:8px;padding:24px;max-width:min(420px,90vw)}
+.demo-dialog::backdrop {background:#000b}
+.demo-dialog button {background:#d8ff3e;color:#101010;border:0;padding:10px 20px;border-radius:5px;cursor:pointer}
+.purchase {cursor:pointer}
 </style>
   </head>
 
@@ -553,7 +564,7 @@ body {background:#101010;color:#fff}
                   {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
                     <div class:list={["audio-product", p.id === "wav" && "lossless"]}>
                       <strong>{p.id.toUpperCase()}</strong><span class="audio-format">{p.id === "mp3" ? "320 kbps" : "Lossless"}</span><span class="product-price">{price(p)}</span>
-                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" disabled>BUY {p.id.toUpperCase()}</button>}
+                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" type="button" data-demo={p.format} data-price={price(p)} data-track={track.title}>BUY {p.id.toUpperCase()}</button>}
                     </div>
                   ))}
                 </div>
@@ -571,7 +582,7 @@ body {background:#101010;color:#fff}
                       </div>
                       <span class="product-price producer-price">{price(p)}{p.id === "stem" && <small> per stem</small>}</span>
                       <div class="product-action">
-                        {p.id === "stem" ? <select aria-label={`Select stem for ${track.title}`} disabled={!track.stems.some(canBuy)}><option value="">SELECT STEM</option>{track.stems.filter(canBuy).map(stem => <option value={stem.id}>{stem.name}</option>)}</select> : canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <button class="purchase" disabled>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</button>}
+                        {p.id === "stem" ? <select aria-label={`Select stem for ${track.title}`} data-demo-stem={track.title}><option value="">SELECT STEM</option><option value="demo">View selection demo</option>{track.stems.filter(canBuy).map(stem => <option value={stem.id}>{stem.name}</option>)}</select> : canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <button class="purchase" type="button" data-demo={p.format} data-price={price(p)} data-track={track.title}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</button>}
                       </div>
                     </div>
                   ))}
@@ -596,11 +607,16 @@ body {background:#101010;color:#fff}
       </footer>
     </div>
 
+    <dialog class="demo-dialog" id="store-demo"><h2>Purchase preview</h2><p data-demo-summary></p><p>Demo only. No payment or download is available.</p><form method="dialog"><button>Close</button></form></dialog>
     <MetaPixel />
 
     <script>
 const players = document.querySelectorAll<HTMLAudioElement>("audio");
 players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
+const dialog = document.querySelector<HTMLDialogElement>("#store-demo");
+const summary = dialog?.querySelector("[data-demo-summary]");
+document.querySelectorAll<HTMLButtonElement>("[data-demo]").forEach(button => button.addEventListener("click", () => { if(summary) summary.textContent = [button.dataset.track,button.dataset.demo,button.dataset.price].join(" · "); dialog?.showModal(); }));
+document.querySelectorAll<HTMLSelectElement>("[data-demo-stem]").forEach(select => select.addEventListener("change", () => { if(select.value === "demo"){ if(summary) summary.textContent = select.dataset.demoStem + " · Individual Stem · €3.99 — No stems uploaded yet."; dialog?.showModal(); select.value = ""; }}));
 </script>
   </body>
 </html>
