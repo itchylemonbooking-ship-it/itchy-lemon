@@ -1,0 +1,91 @@
+---
+import { originalReleases } from "../data/originalReleases";
+import MetaPixel from "../components/MetaPixel.astro";
+import HubSpotTracking from "../components/HubSpotTracking.astro";
+const selected = new Set(["inmyveins","wideopen","blasted","amsterdam"]);
+const releases = originalReleases.filter(release => selected.has(release.slug));
+// Populate only after the actual audio objects have been uploaded and verified.
+const media: Record<string, { mp3: string; download: string; bpm?: number; key?: string }> = Object.fromEntries([...selected].map(slug => [slug, {mp3: "https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/" + slug + "/listen", download: "https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/" + slug + "/download"}]));
+const waveforms: Record<string,{duration:number;peaks:number[]}> = {"blasted":{"duration":331.42857142857144,"peaks":[283,280,277,317,300,322,318,312,343,308,336,323,320,297,308,331,330,321,314,314,326,336,328,326,138,164,207,187,160,320,330,330,321,329,333,332,335,339,331,319,337,337,336,326,321,199,114,112,116,114,116,234,168,146,181,165,128,174,394,368,333,337,334,334,317,340,336,335,332,330,272,315,319,320,298,337,333,328,340,324,300,305,329,337,325,336,320,130,137,150,164,190,143,146,82,150,325,322,325,318,328,317,325,332,322,328,329,327,325,314,335,330,326,299,288,296,299,296,227,2]},"amsterdam":{"duration":390.4761904761905,"peaks":[98,101,107,122,151,187,243,363,359,357,357,351,354,303,361,361,350,346,329,372,387,197,177,200,192,198,236,239,272,292,305,298,328,322,374,381,353,360,354,355,349,408,401,381,373,375,372,362,339,381,398,381,382,379,384,419,391,396,376,371,371,394,371,385,392,373,389,392,383,390,178,118,146,126,126,135,122,145,162,176,179,222,274,319,360,359,368,371,359,344,366,367,369,371,365,450,399,365,395,353,384,341,349,389,230,369,366,354,371,347,400,370,262,237,258,243,231,259,242,183]},"wideopen":{"duration":457.14285714285717,"peaks":[130,136,130,115,329,323,314,337,329,326,324,346,338,327,325,358,345,346,337,355,143,140,134,116,337,326,321,290,345,343,327,341,350,347,333,354,343,344,339,400,359,348,345,369,355,344,344,279,175,160,171,175,149,130,145,143,219,141,217,152,220,141,248,247,352,327,340,378,353,340,348,356,331,340,324,349,351,340,329,348,359,343,336,356,360,348,341,307,365,335,351,348,363,325,351,338,384,353,370,357,384,357,370,357,351,348,342,351,344,343,342,349,287,289,285,314,281,293,285,316]},"inmyveins":{"duration":423.3216326530612,"peaks":[239,231,229,228,237,248,235,220,297,326,326,322,321,335,332,317,310,336,326,324,328,331,328,328,312,326,271,320,282,324,296,306,324,288,388,336,334,340,327,363,348,343,315,348,366,369,359,378,377,365,359,403,265,239,248,252,264,292,291,294,294,205,197,200,203,256,130,205,153,207,262,235,295,322,343,318,326,343,336,326,332,328,334,363,356,364,370,368,361,366,361,285,220,255,310,314,291,362,348,353,352,369,350,366,371,342,377,367,372,383,370,373,374,354,289,249,257,248,203,8]}};
+const technical: Record<string,{bpm:number;key:string}> = {amsterdam:{bpm:126,key:"F minor · 4A"},blasted:{bpm:126,key:"F♯ major · 2B"},wideopen:{bpm:126,key:"D minor · 7A"},inmyveins:{bpm:125,key:"A minor · 8A"}};
+const releaseDates: Record<string,string> = {amsterdam:"11 Sep 2026",blasted:"25 Sep 2026",wideopen:"15 Oct 2026",inmyveins:"04 Nov 2026"};
+const packUrl: string = "https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/pack";
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="theme-color" content="#07090c" />
+<title>DJ Promo | Itchy Lemon</title>
+<link rel="icon" href="/favicon.png" />
+</head>
+<body>
+<main>
+<header><a class="brand" href="/">ITCHY LEMON</a><p class="artist-position">ELECTRONIC MUSIC ARTIST</p><p class="artist-style">DEEP · MELODIC · GROOVY</p><p class="eyebrow">DJ PROMO</p></header>
+<section class="intro">
+<h1>Music for your next set.</h1>
+<p>A selection of my latest original releases for DJs and music professionals.</p>
+</section>
+<section aria-label="Selected releases">
+{releases.map(release => { const track = media[release.slug]; return <article>
+<img src={"https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/" + release.slug + "/cover"} alt={release.title + " artwork"} width="88" height="88" loading="lazy" />
+<div class="info"><h2>{release.title}</h2><p>Original Mix</p><p>Itchy Lemon Records · {releaseDates[release.slug]}</p>
+{technical[release.slug] && <p>{technical[release.slug].bpm} BPM · {technical[release.slug].key}</p>}</div>
+<div class="player"><div class="wave-player" data-duration={waveforms[release.slug].duration}><audio controls preload="none" src={track?.mp3} aria-label={"Listen to " + release.title}></audio><div class="wave-controls" hidden><button class="wave-play" type="button" aria-label="Play"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path class="play-symbol" fill="currentColor" d="M5 3l8 5-8 5z"/><path class="pause-symbol" fill="currentColor" d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button><div class="wave-body"><div class="wave-seek"><svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">{waveforms[release.slug].peaks.map((v,i)=><rect x={i*5+1} y={60-Math.max(1,v/Math.max(...waveforms[release.slug].peaks)*55)} width="3" height={Math.max(2,v/Math.max(...waveforms[release.slug].peaks)*110)} rx="1.5" fill="#444"/>)}</svg><div class="wave-progress"></div><input type="range" min="0" max={waveforms[release.slug].duration} step="0.1" value="0" aria-label={"Seek " + release.title}/></div><div class="wave-time"><span>0:00</span><div class="wave-volume"><button type="button" class="wave-mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="sound-off" d="m15 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input class="wave-level" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"/></div></div></div></div></div>
+<div class="downloads">{track ? <><a href={track.download} download>Download MP3 320 kbps</a></> : <><button disabled>Download MP3 320 kbps</button></>}</div>
+{!track && <p class="pending">Audio pending upload · preview only</p>}</div>
+</article>; })}
+</section>
+<section class="pack"><h2>DJ Promo Pack</h2><p>All four original mixes in one download.</p>{packUrl ? <a class="packbutton" href={packUrl} download>Download full promo pack</a> : <button class="packbutton" disabled>Download full promo pack</button>}<p class="pending">For professional DJ promotional use only.</p></section>
+<p class="signature">Electronic music with deep groove, emotional tension and dancefloor instinct.</p>
+<footer><a href="/music/">Music</a><a href="/bio/">Artist profile</a><a href="/privacy-policy/">Privacy Policy</a></footer>
+</main>
+<MetaPixel />
+<HubSpotTracking />
+<script>
+const players = document.querySelectorAll<HTMLAudioElement>("audio");
+const fmt=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
+document.querySelectorAll<HTMLElement>(".wave-player").forEach(el=>{
+const a=el.querySelector("audio")!, b=el.querySelector<HTMLButtonElement>(".wave-play")!, input=el.querySelector<HTMLInputElement>(".wave-seek input")!, time=el.querySelector<HTMLElement>(".wave-time span")!, progress=el.querySelector<HTMLElement>(".wave-progress")!, svg=el.querySelector(".wave-seek svg")!;
+const duration=Number(el.dataset.duration);let pending:number|null=null;
+const update=()=>{const t=pending??a.currentTime;const d=Number.isFinite(a.duration)?a.duration:duration;input.max=String(d);input.value=String(t);time.textContent=fmt(t)+" / "+fmt(d);const ratio=Math.max(0,Math.min(1,t/d));progress.style.left=(ratio*100)+"%";svg.querySelectorAll("rect").forEach((rect,i)=>rect.setAttribute("fill",i/120<ratio?"#d8ff3e":"#444"));b.classList.toggle("is-playing",!a.paused);b.setAttribute("aria-label",a.paused?"Play":"Pause");};
+const mute=el.querySelector<HTMLButtonElement>(".wave-mute")!, level=el.querySelector<HTMLInputElement>(".wave-level")!;
+const syncVolume=()=>{level.value=String(a.muted?0:a.volume);mute.classList.toggle("is-muted",a.muted||a.volume===0);mute.setAttribute("aria-label",a.muted?"Unmute":"Mute");mute.setAttribute("aria-pressed",String(a.muted));};
+mute.addEventListener("click",()=>{a.muted=!a.muted;syncVolume();});level.addEventListener("input",()=>{a.volume=Number(level.value);a.muted=false;syncVolume();});a.addEventListener("volumechange",syncVolume);syncVolume();
+const controls=el.querySelector<HTMLElement>(".wave-controls")!;
+const showNative=()=>{controls.hidden=true;a.hidden=false;};
+const showCustom=()=>{a.hidden=true;controls.hidden=false;};
+b.addEventListener("click",()=>{if(a.paused)a.play().catch((err)=>{if(err.name!=="AbortError"&&a.paused)showNative();});else a.pause();});
+input.addEventListener("input",()=>{const t=Number(input.value);if(a.readyState===0){pending=t;a.load();}else a.currentTime=t;update();});
+a.addEventListener("loadedmetadata",()=>{if(pending!==null){a.currentTime=pending;pending=null;}update();});
+["timeupdate","play","pause","ended","seeked"].forEach(e=>a.addEventListener(e,update));a.addEventListener("error",showNative);a.addEventListener("playing",showCustom);showCustom();update();
+});
+players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
+</script>
+</body>
+</html>
+<style>
+:global(*){box-sizing:border-box}
+:global(body){margin:0;background:radial-gradient(ellipse at top,#232b1a 0%,#07090c 45%);color:#f4f4f0;font-family:Arial,Helvetica,sans-serif;min-height:100vh}
+main{width:min(100%,680px);margin:auto;padding:36px 20px 48px}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:2px solid #d8ff3e;outline-offset:4px}
+header{text-align:center;border-bottom:1px solid #ffffff20;padding-bottom:24px}
+.brand{color:#d8ff3e;font-weight:900;font-size:clamp(34px,8.5vw,48px);letter-spacing:.015em}
+.artist-position{margin:8px 0 0;color:#f4f4f0;font-size:13px;font-weight:600;letter-spacing:.14em}.artist-style{margin:4px 0 18px;color:#d8ff3e;font-size:12px;letter-spacing:.13em}.eyebrow{font-size:15px;letter-spacing:.22em;color:#d8ff3e}
+.intro{padding:24px 0}
+h1{font-size:clamp(36px,8vw,60px);letter-spacing:-.06em;line-height:1.04;margin:0 0 16px}
+p{color:#a7adb8;line-height:1.6}
+article{display:grid;grid-template-columns:88px 1fr;align-items:center;gap:16px;padding:18px 0;border-top:1px solid #ffffff20}
+article img{width:88px;height:88px;object-fit:cover;border-radius:8px}
+.info{flex:1;min-width:0}
+h2{font-size:20px;margin:0}
+.info p{font-size:12px;margin:5px 0}
+.player{grid-column:1/-1;min-width:0} audio{width:100%;display:block;color-scheme:dark} .downloads{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap} .downloads a,.downloads button,.packbutton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid #d8ff3e;border-radius:8px;color:#d8ff3e;background:transparent;font:inherit;font-size:14px;font-weight:700} .downloads a,.downloads button{flex:1} .packbutton{background:#d8ff3e;color:#101010;width:100%;margin-top:12px} button:disabled{opacity:.5;cursor:not-allowed} .pending{font-size:12px;margin:8px 0 0}
+.pack{border:1px solid #ffffff30;border-radius:12px;padding:20px;margin-top:24px}
+.pack p{margin-bottom:0}
+.signature{margin:28px 0}
+footer{display:flex;flex-wrap:wrap;gap:20px;color:#a7adb8;font-size:13px;border-top:1px solid #ffffff20;padding-top:20px}
+.wave-player{background:#111;border-radius:10px;padding:9px 12px}.wave-controls{display:flex;align-items:center;gap:12px}.wave-controls[hidden],audio[hidden]{display:none}.wave-play{align-self:flex-start;margin-top:13px;display:grid;place-items:center;padding:0;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:50%;background:#d8ff3e;color:#101010;cursor:pointer}.wave-play .pause-symbol,.wave-play.is-playing .play-symbol{display:none}.wave-play.is-playing .pause-symbol{display:block}.wave-body{flex:1;min-width:0}.wave-seek{position:relative;height:60px}.wave-seek svg{width:100%;height:100%;display:block}.wave-progress{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}.wave-seek input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.wave-seek:has(input:focus-visible){outline:2px solid #d8ff3e}.wave-seek input:focus:not(:focus-visible){outline:none}.wave-volume{display:flex;align-items:center;gap:6px}.wave-mute{background:none;border:0;color:#fff;cursor:pointer;padding:2px 4px;font-size:14px}.wave-mute svg{display:block}.wave-mute .sound-off,.wave-mute.is-muted .sound-on{display:none}.wave-mute.is-muted .sound-off{display:block}.wave-level{width:64px;accent-color:#fff;cursor:pointer}.wave-time{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#a7adb8;margin-top:5px}.downloads a,.downloads button{border:1px solid rgba(216,255,62,.42);color:#fff}</style>

@@ -165,19 +165,23 @@
       const cfStatus = document.querySelector("[data-cf-consent-status]");
       let metaChoice = getStoredConsent();
       let editing = false;
+      const compact = banner.querySelector("[data-consent-compact]");
+      const details = banner.querySelector("[data-consent-details]");
       const decided = (choice) => choice === "granted" || choice === "denied";
       const updateConsentInterface = () => {
         const bothDecided = decided(metaChoice) && decided(cloudflareChoice);
         if (metaStatus) metaStatus.textContent = decided(metaChoice) ? (metaChoice === "granted" ? "Accepted" : "Rejected") : "Not selected";
         if (cfStatus) cfStatus.textContent = decided(cloudflareChoice) ? (cloudflareChoice === "granted" ? "Accepted" : "Rejected") : "Not selected";
-        if (metaGroup) metaGroup.hidden = !editing && decided(metaChoice);
-        if (cfGroup) cfGroup.hidden = !editing && decided(cloudflareChoice);
+        if (compact) compact.hidden = editing;
+        if (details) details.hidden = !editing;
+        if (metaGroup) metaGroup.hidden = !editing;
+        if (cfGroup) cfGroup.hidden = !editing;
         banner.hidden = !editing && bothDecided;
         if (settingsButton) settingsButton.hidden = !banner.hidden;
       };
 
       const finishChoice = () => {
-        editing = false;
+        if (decided(metaChoice) && decided(cloudflareChoice)) editing = false;
         updateConsentInterface();
       };
 
@@ -212,6 +216,18 @@
         updateConsentInterface();
       });
 
+      banner.querySelector("[data-consent-customize]")?.addEventListener("click", () => { editing = true; updateConsentInterface(); });
+      const chooseAll = (choice) => {
+        metaChoice = choice;
+        storeConsent(choice);
+        storeCloudflareConsent(choice);
+        if (choice === "granted") { loadMetaPixel(); loadCloudflareAnalytics(); }
+        else { revokeMetaPixel(); }
+        finishChoice();
+        if (choice === "denied") revokeCloudflareAnalytics();
+      };
+      banner.querySelector("[data-consent-all-accept]")?.addEventListener("click", () => chooseAll("granted"));
+      banner.querySelector("[data-consent-all-reject]")?.addEventListener("click", () => chooseAll("denied"));
       updateConsentInterface();
     });
   })();
@@ -228,12 +244,17 @@
     <div class="meta-consent__copy">
       <strong>Privacy preferences</strong>
 
-      <p>
+      <p data-consent-details hidden>
         Choose separately whether to allow Cloudflare Web Analytics (website usage and performance, without measurement cookies) and HubSpot analytics with Meta Pixel (website visits and advertising). Both are optional. You can change your choices at any time.
         <a href="/privacy-policy">Privacy Policy</a>
       </p>
     </div>
 
+    <div data-consent-compact>
+      <p class="compact-copy">We use optional analytics and marketing tools to measure website usage and advertising. <a href="/privacy-policy">Privacy Policy</a></p>
+      <div class="meta-consent__actions"><button class="meta-consent__button" type="button" data-consent-all-reject>Reject all</button><button class="meta-consent__button" type="button" data-consent-all-accept>Accept all</button></div>
+      <button class="compact-settings" type="button" data-consent-customize>Privacy Settings</button>
+    </div>
     <div class="meta-consent__group" data-cf-consent-group>
       <p class="meta-consent__service">Cloudflare Web Analytics <span data-cf-consent-status aria-live="polite"></span></p>
       <div class="meta-consent__actions">
@@ -334,6 +355,11 @@
     text-decoration: none;
   }
 
+  [data-consent-compact][hidden], [data-consent-details][hidden] { display:none; }
+  .compact-copy { margin:0 0 12px; font-size:13px; line-height:1.5; color:rgba(244,244,240,.72); }
+  .compact-copy a { color:#d8ff3e; }
+  [data-consent-compact] .meta-consent__button { flex:1; }
+  .compact-settings { display:block; margin:8px auto 0; min-height:32px; background:none; border:0; color:#f4f4f0; text-decoration:underline; cursor:pointer; font:inherit; font-size:12px; }
   .meta-consent__group[hidden] { display: none; }
   .meta-consent__group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
   .meta-consent__service { margin: 0; font-size: 13px; }
