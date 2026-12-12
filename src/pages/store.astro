@@ -3,10 +3,26 @@ import SiteHeader from "../components/SiteHeader.astro";
 import MetaPixel from "../components/MetaPixel.astro";
 
 import { originalReleases } from "../data/originalReleases";
+type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
+type Stem = Product & { name: string };
+type TrackCommerce = { preview: string; products: Product[]; stems: Stem[] };
+const defaults = [
+  { id: "mp3", format: "MP3 320 kbps", cents: 149 },
+  { id: "wav", format: "WAV Lossless", cents: 299 },
+  { id: "stem", format: "Individual Stem", cents: 399 },
+  { id: "stems", format: "Full Stems Pack", cents: 1499 },
+  { id: "producer", format: "Producer Pack", cents: 2499 },
+];
+const inventory: Record<string, Partial<TrackCommerce>> = {};
+const paymentsEnabled = false;
+const makeProduct = (p: typeof defaults[number]): Product => ({ ...p, available: false, files: [], contents: [], rightsValidated: false, license: "", licenseValidated: false, checkout: "", checkoutValidated: false });
 const tracks = originalReleases.map(release => ({
   ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
-  price: "€2.49", preview: "", wavBuyUrl: "", mp3BuyUrl: "",
+  preview: "", stems: [] as Stem[], products: defaults.map(makeProduct), ...inventory[release.slug],
 }));
+const price = (p: Product) => "€" + (p.cents / 100).toFixed(2);
+const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length > 0 && p.rightsValidated && !!p.license && p.licenseValidated && !!p.checkout && p.checkoutValidated;
+
 ---
 
 <!doctype html>
@@ -128,9 +144,9 @@ const tracks = originalReleases.map(release => ({
 
       .track-card {
         display: grid;
-        grid-template-columns: 180px 1fr auto;
+        grid-template-columns: 180px minmax(0, 1fr);
         gap: 24px;
-        align-items: center;
+        align-items: start;
         border: 1px solid var(--line);
         border-radius: 28px;
         background: rgba(16, 20, 27, 0.72);
@@ -184,6 +200,27 @@ const tracks = originalReleases.map(release => ({
         line-height: 1.6;
       }
 
+      .audio-products {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+      .audio-product {display:grid;gap:8px;padding:14px;border:1px solid var(--acid);border-radius:14px;color:var(--acid);background:var(--bg)}
+      .audio-product.lossless {background:var(--acid);color:var(--bg)}
+      .product-price {font-size:22px;font-weight:700;white-space:nowrap}
+      .product-price small {font-size:11px;font-weight:400}
+      .purchase,.product-action select {display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border:1px solid var(--acid);border-radius:8px;background:transparent;color:var(--acid);font:inherit;font-size:12px;font-weight:700;text-align:center}
+      .lossless .purchase {border-color:var(--bg);color:var(--bg)}
+      .purchase:disabled,.product-action select:disabled {cursor:not-allowed;opacity:.72}
+      .producer-products {display:grid;gap:10px;margin-top:24px}
+      .producer-products h3 {font-size:12px;letter-spacing:.18em;color:var(--acid);margin:0 0 4px}
+      .producer-product {display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+      .producer-product.premium {border-color:var(--acid)}
+      .product-icon {color:var(--acid)}
+      .product-icon svg {width:24px;height:24px}
+      .product-copy,.product-action {display:grid;gap:5px;min-width:0}
+      .product-copy span {font-size:12px;color:var(--muted);line-height:1.4}
+      .product-action {text-align:right}
+      .premium .purchase {background:var(--acid);color:var(--bg)}
+      .pack-terms {font-size:12px;color:var(--muted);padding:4px 0}
+      .pack-terms summary {cursor:pointer}
+      @media(max-width:620px){.producer-product{grid-template-columns:24px minmax(0,1fr)}.product-action{grid-column:2;text-align:left}.audio-product{padding:10px}.purchase{padding:8px}}
       .store-player { margin-top: 22px; min-width: 0; }
       .store-player audio { width: 100%; display: block; color-scheme: dark; }
 
@@ -440,7 +477,7 @@ const tracks = originalReleases.map(release => ({
           Original music. Direct from the artist.
         </p>
 
-        <section class="private-note" aria-label="Store status"><strong>Store preview.</strong> Audio and checkout are not yet available. Prices and formats are provisional.</section>
+        <section class="private-note" aria-label="Store status"><strong>Store preview.</strong> Audio and checkout are not yet available.</section>
 
         <section class="store-list" aria-label="Itchy Lemon tracks for sale">
           {tracks.map((track) => (
@@ -455,16 +492,34 @@ const tracks = originalReleases.map(release => ({
                 <p class="track-meta">{track.meta}</p>
 
                 <div class="store-player"><audio controls preload="none" src={track.preview || undefined} aria-label={`Listen to ${track.title}`}></audio></div>
-              </div>
-              <div class="track-side">
-                <span class="price">{track.price}</span>
-
-                <div class="track-actions">
-                  {track.wavBuyUrl ? <a class="button button-primary" href={track.wavBuyUrl}>WAV</a> : <button class="button button-primary" type="button" disabled>WAV</button>}
-                  {track.mp3BuyUrl ? <a class="button button-primary" href={track.mp3BuyUrl}>MP3</a> : <button class="button button-primary" type="button" disabled>MP3</button>}
+                <div class="audio-products">
+                  {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
+                    <div class:list={["audio-product", p.id === "wav" && "lossless"]}>
+                      <strong>{p.format}</strong><span class="product-price">{price(p)}</span>
+                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" disabled>BUY {p.id.toUpperCase()}</button>}
+                    </div>
+                  ))}
                 </div>
+                <section class="producer-products" aria-label="For producers">
+                  <h3>FOR PRODUCERS</h3>
+                  {track.products.filter(p => !["mp3","wav"].includes(p.id)).map(p => (
+                    <div class:list={["producer-product", p.id === "producer" && "premium"]}>
+                      <div class="product-icon" aria-hidden="true">
+                        {p.id === "stem" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12h2l2-7 4 14 3-10 3 6 2-3h2"/></svg> : p.id === "stems" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 3v18M12 3v18M20 3v18M1 8h6M9 15h6M17 10h6"/></svg>}
+                      </div>
+                      <div class="product-copy"><strong>{p.format}</strong>
+                        {p.id === "stems" && <><span>Complete production stems · WAV 24-bit</span><span>Includes original WAV master.</span></>}
+                        {p.id === "producer" && <><span>Full stems · MIDI · Additional assets</span><span>Complete creative production pack.</span></>}
+                      </div>
+                      <div class="product-action"><span class="product-price">{price(p)}{p.id === "stem" && <small> per stem</small>}</span>
+                        {p.id === "stem" ? <select aria-label={`Select stem for ${track.title}`} disabled={!track.stems.some(canBuy)}><option value="">SELECT STEM</option>{track.stems.filter(canBuy).map(stem => <option value={stem.id}>{stem.name}</option>)}</select> : canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <button class="purchase" disabled>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</button>}
+                      </div>
+                    </div>
+                  ))}
+                  <details class="pack-terms"><summary>Pack contents &amp; licensing terms</summary><p>Exact contents and licensing terms will be confirmed for each product before purchase.</p>{track.products.filter(p => p.contents.length || p.license).map(p => <div><strong>{p.format}</strong><p>{p.contents.join(" · ")}</p><p>{p.license}</p></div>)}</details>
+                </section>
               </div>
-            </article>
+              </article>
           ))}
         </section>
 
