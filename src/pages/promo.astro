@@ -5,7 +5,7 @@ import HubSpotTracking from "../components/HubSpotTracking.astro";
 const selected = new Set(["inmyveins","wideopen","blasted","amsterdam"]);
 const releases = originalReleases.filter(release => selected.has(release.slug));
 // Populate only after the actual audio objects have been uploaded and verified.
-const media: Record<string, { mp3: string; wav: string; bpm?: number; key?: string }> = {};
+const media: Record<string, { mp3: string; bpm?: number; key?: string }> = {};
 const packUrl: string | undefined = undefined;
 ---
 <!doctype html>
@@ -31,7 +31,7 @@ const packUrl: string | undefined = undefined;
 <div class="info"><h2>{release.title}</h2><p>Original Mix · Itchy Lemon Records · {release.year}</p>
 {track?.bpm && <p>{track.bpm} BPM {track.key && `· ${track.key}`}</p>}</div>
 <div class="player"><audio controls preload="none" src={track?.mp3} aria-label={"Listen to " + release.title}></audio>
-<div class="downloads">{track ? <><a href={track.wav} download>Download WAV</a><a href={track.mp3} download>MP3 320 kbps</a></> : <><button disabled>Download WAV</button><button disabled>MP3 320 kbps</button></>}</div>
+<div class="downloads">{track ? <><a href={track.mp3} download>MP3 320 kbps</a></> : <><button disabled>MP3 320 kbps</button></>}</div>
 {!track && <p class="pending">Audio pending upload · preview only</p>}</div>
 </article>; })}
 </section>
