@@ -532,6 +532,10 @@ body {background:#101010;color:#fff}
 .store-player {align-self:end;justify-self:stretch;width:100%;margin:0;min-width:0}
 .store-player audio {width:100%;margin:0;display:block}
 .store-player audio::-webkit-media-controls-panel {padding-inline:0}
+.audio-product {position:relative;cursor:pointer}
+.audio-product .purchase::after {content:"";position:absolute;inset:0;border-radius:inherit}
+.audio-product:focus-within {outline:2px solid #d8ff3e;outline-offset:3px}
+.audio-product,.audio-product:not(.lossless),.audio-product.lossless,.producer-product,.producer-product.premium,.product-action .purchase,.product-action select {border-width:1px}
 </style>
   </head>
 
