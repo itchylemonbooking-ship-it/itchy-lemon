@@ -4,6 +4,9 @@ import MetaPixel from "../components/MetaPixel.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
 const selected = new Set(["inmyveins","wideopen","blasted","amsterdam"]);
 const releases = originalReleases.filter(release => selected.has(release.slug));
+// Populate only after the actual audio objects have been uploaded and verified.
+const media: Record<string, { mp3: string; wav: string; bpm?: number; key?: string }> = {};
+const packUrl: string | undefined = undefined;
 ---
 <!doctype html>
 <html lang="en">
@@ -23,18 +26,25 @@ const releases = originalReleases.filter(release => selected.has(release.slug));
 <p>A selection of my latest original releases for DJs and music professionals.</p>
 </section>
 <section aria-label="Selected releases">
-{releases.map(release => <article>
+{releases.map(release => { const track = media[release.slug]; return <article>
 <img src={release.cover} alt={release.title + " artwork"} width="88" height="88" loading="lazy" />
 <div class="info"><h2>{release.title}</h2><p>Original Mix · Itchy Lemon Records · {release.year}</p>
-<a class="listen" href={release.spotify} aria-label={"Listen to " + release.title + " on Spotify"}>Listen on Spotify ↗</a></div>
-</article>)}
+{track?.bpm && <p>{track.bpm} BPM {track.key && `· ${track.key}`}</p>}</div>
+<div class="player"><audio controls preload="none" src={track?.mp3} aria-label={"Listen to " + release.title}></audio>
+<div class="downloads">{track ? <><a href={track.wav} download>Download WAV</a><a href={track.mp3} download>MP3 320 kbps</a></> : <><button disabled>Download WAV</button><button disabled>MP3 320 kbps</button></>}</div>
+{!track && <p class="pending">Audio pending upload · preview only</p>}</div>
+</article>; })}
 </section>
-<section class="pack"><h2>DJ Promo Pack</h2><p>Download access is not yet available.</p></section>
+<section class="pack"><h2>DJ Promo Pack</h2><p>All four original mixes in one download.</p>{packUrl ? <a class="packbutton" href={packUrl} download>Download full promo pack</a> : <button class="packbutton" disabled>Download full promo pack</button>}<p class="pending">For professional DJ promotional use only.</p></section>
 <p class="signature">Melodic electronic music with deep groove, emotional tension and dancefloor instinct.</p>
 <footer><a href="/music/">Music</a><a href="/bio/">Artist profile</a><a href="/privacy-policy/">Privacy Policy</a></footer>
 </main>
 <MetaPixel />
 <HubSpotTracking />
+<script>
+const players = document.querySelectorAll<HTMLAudioElement>("audio");
+players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
+</script>
 </body>
 </html>
 <style>
@@ -49,12 +59,12 @@ header{text-align:center;border-bottom:1px solid #ffffff20;padding-bottom:24px}
 .intro{padding:24px 0}
 h1{font-size:clamp(36px,8vw,60px);letter-spacing:-.06em;line-height:1.04;margin:0 0 16px}
 p{color:#a7adb8;line-height:1.6}
-article{display:flex;align-items:center;gap:16px;padding:18px 0;border-top:1px solid #ffffff20}
+article{display:grid;grid-template-columns:88px 1fr;align-items:center;gap:16px;padding:18px 0;border-top:1px solid #ffffff20}
 article img{width:88px;height:88px;object-fit:cover;border-radius:8px}
 .info{flex:1;min-width:0}
 h2{font-size:20px;margin:0}
 .info p{font-size:12px;margin:5px 0}
-.listen{display:inline-flex;align-items:center;min-height:44px;color:#d8ff3e;font-size:14px;font-weight:700}
+.player{grid-column:1/-1;min-width:0} audio{width:100%;display:block;color-scheme:dark} .downloads{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap} .downloads a,.downloads button,.packbutton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid #d8ff3e;border-radius:8px;color:#d8ff3e;background:transparent;font:inherit;font-size:14px;font-weight:700} .downloads a,.downloads button{flex:1} .packbutton{background:#d8ff3e;color:#101010;width:100%;margin-top:12px} button:disabled{opacity:.5;cursor:not-allowed} .pending{font-size:12px;margin:8px 0 0}
 .pack{border:1px solid #ffffff30;border-radius:12px;padding:20px;margin-top:24px}
 .pack p{margin-bottom:0}
 .signature{margin:28px 0}
