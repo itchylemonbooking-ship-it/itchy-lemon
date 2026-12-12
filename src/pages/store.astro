@@ -461,7 +461,31 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
           width: 100%;
         }
       }
-    </style>
+    /* Approved commercial layout — STORE only */
+body {background:#101010;color:#fff}
+.track-card {background:#191919;border-color:#444;border-radius:12px}
+.track-cover {border-radius:8px}
+.audio-products {gap:12px}
+.audio-product {background:#101010;border-radius:8px;gap:6px}
+.audio-product strong {font-size:18px}
+.audio-format {font-size:13px}
+.audio-product.lossless {background:#d8ff3e;color:#101010}
+.audio-product.lossless .purchase {color:#101010;border-color:#101010}
+.producer-products {border-top:1px solid #444;padding-top:20px;margin-top:24px;gap:12px}
+.producer-product {background:#191919;border-color:#444;border-radius:8px;grid-template-columns:28px minmax(0,1fr) auto;align-items:start;gap:10px 12px}
+.producer-product.premium {border-color:#d8ff3e}
+.product-copy strong {color:#fff;font-size:14px}
+.premium .product-copy strong {color:#d8ff3e}
+.product-copy span {color:#aaa}
+.producer-price {color:#d8ff3e;text-align:right;font-size:20px}
+.producer-price small {display:block}
+.product-action {grid-column:1/-1;width:100%;text-align:center}
+.product-action .purchase,.product-action select {width:100%;background:#101010;border-radius:6px}
+.premium .product-action .purchase {background:#d8ff3e;color:#101010}
+.purchase:disabled,.product-action select:disabled {opacity:1;cursor:not-allowed}
+.pack-terms {color:#aaa}
+@media(max-width:620px){.producer-product{grid-template-columns:24px minmax(0,1fr) auto;gap:8px}.producer-price{font-size:16px}.product-action{grid-column:1/-1}.product-copy strong{font-size:12px}.audio-product{min-width:0}.audio-product .purchase{font-size:11px}}
+</style>
   </head>
 
   <body>
@@ -495,7 +519,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
                 <div class="audio-products">
                   {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
                     <div class:list={["audio-product", p.id === "wav" && "lossless"]}>
-                      <strong>{p.format}</strong><span class="product-price">{price(p)}</span>
+                      <strong>{p.id.toUpperCase()}</strong><span class="audio-format">{p.id === "mp3" ? "320 kbps" : "Lossless"}</span><span class="product-price">{price(p)}</span>
                       {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" disabled>BUY {p.id.toUpperCase()}</button>}
                     </div>
                   ))}
@@ -507,11 +531,13 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
                       <div class="product-icon" aria-hidden="true">
                         {p.id === "stem" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12h2l2-7 4 14 3-10 3 6 2-3h2"/></svg> : p.id === "stems" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 3v18M12 3v18M20 3v18M1 8h6M9 15h6M17 10h6"/></svg>}
                       </div>
-                      <div class="product-copy"><strong>{p.format}</strong>
+                      <div class="product-copy"><strong>{p.format.toUpperCase()}</strong>
+                        {p.id === "stem" && <span>Individual production stem</span>}
                         {p.id === "stems" && <><span>Complete production stems · WAV 24-bit</span><span>Includes original WAV master.</span></>}
                         {p.id === "producer" && <><span>Full stems · MIDI · Additional assets</span><span>Complete creative production pack.</span></>}
                       </div>
-                      <div class="product-action"><span class="product-price">{price(p)}{p.id === "stem" && <small> per stem</small>}</span>
+                      <span class="product-price producer-price">{price(p)}{p.id === "stem" && <small> per stem</small>}</span>
+                      <div class="product-action">
                         {p.id === "stem" ? <select aria-label={`Select stem for ${track.title}`} disabled={!track.stems.some(canBuy)}><option value="">SELECT STEM</option>{track.stems.filter(canBuy).map(stem => <option value={stem.id}>{stem.name}</option>)}</select> : canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <button class="purchase" disabled>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</button>}
                       </div>
                     </div>
