@@ -191,7 +191,7 @@ function consentHarness(initial = {}, hostname = "itchylemon.com") {
   let ready;
   const listeners = {};
   const node = (selector) => {
-    if (!nodes.has(selector)) nodes.set(selector, { hidden: true, handlers: {}, textContent: "", addEventListener(name, fn) { this.handlers[name] = fn; } });
+    if (!nodes.has(selector)) nodes.set(selector, { hidden: true, handlers: {}, textContent: "", querySelector: node, addEventListener(name, fn) { this.handlers[name] = fn; } });
     return nodes.get(selector);
   };
   const doc = {
@@ -219,6 +219,7 @@ function consentHarness(initial = {}, hostname = "itchylemon.com") {
 }
 const fresh = consentHarness();
 assert.equal(fresh.count(), 0, "Cloudflare loaded before a choice");
+fresh.click("[data-consent-customize]");
 fresh.click("[data-cf-consent-reject]");
 assert.equal(fresh.count(), 0);
 assert.equal(fresh.values.get(cfKey), "denied");
@@ -228,7 +229,9 @@ assert.equal(fresh.count(), 0);
 assert.equal(fresh.values.get(oldKey), "granted");
 const legacy = consentHarness({ [oldKey]: "granted" });
 assert.equal(legacy.count(), 0, "Legacy grant must not imply Cloudflare consent");
-assert.equal(legacy.nodes.get("[data-meta-consent-group]").hidden, true);
+assert.equal(legacy.nodes.get("[data-consent-compact]").hidden, false);
+legacy.click("[data-consent-customize]");
+assert.equal(legacy.nodes.get("[data-meta-consent-group]").hidden, false);
 assert.equal(legacy.nodes.get("[data-cf-consent-group]").hidden, false);
 legacy.click("[data-cf-consent-accept]");
 assert.equal(legacy.count(), 1);
@@ -245,6 +248,16 @@ assert.equal(consentHarness({ [cfKey]: "denied", [oldKey]: "granted" }).count(),
 assert.equal(consentHarness({ [cfKey]: "granted", [oldKey]: "denied" }).count(), 1);
 assert.equal(consentHarness({ [cfKey]: "granted" }, "www.itchylemon.com").count(), 1);
 assert.equal(consentHarness({ [cfKey]: "granted" }, "preview.itchy-lemon.pages.dev").count(), 0);
+const allRejected = consentHarness();
+allRejected.click("[data-consent-all-reject]");
+assert.equal(allRejected.count(), 0);
+assert.equal(allRejected.values.get(cfKey), "denied");
+assert.equal(allRejected.values.get(oldKey), "denied");
+const allAccepted = consentHarness();
+allAccepted.click("[data-consent-all-accept]");
+assert.equal(allAccepted.count(), 1);
+assert.equal(allAccepted.values.get(cfKey), "granted");
+assert.equal(allAccepted.values.get(oldKey), "granted");
 const revoked = consentHarness({ [cfKey]: "granted" });
 revoked.values.set(cfKey, "denied");
 revoked.listeners.storage({ key: cfKey });
