@@ -485,6 +485,26 @@ body {background:#101010;color:#fff}
 .purchase:disabled,.product-action select:disabled {opacity:1;cursor:not-allowed}
 .pack-terms {color:#aaa}
 @media(max-width:620px){.producer-product{grid-template-columns:24px minmax(0,1fr) auto;gap:8px}.producer-price{font-size:16px}.product-action{grid-column:1/-1}.product-copy strong{font-size:12px}.audio-product{min-width:0}.audio-product .purchase{font-size:11px}}
+/* Compact reference composition */
+.track-card {grid-template-columns:48px minmax(0,1fr);gap:8px 12px;padding:14px}
+.track-cover {width:48px;align-self:start;border-radius:4px}
+.track-info {display:contents}
+.track-label,.track-title,.track-meta {grid-column:2;margin:0}
+.track-label {display:none}
+.track-title {font-size:18px;letter-spacing:0;line-height:1.2}
+.track-meta {font-size:12px}
+.track-cover {grid-row:1/4}
+.track-artist {grid-column:2;font-size:12px;color:#aaa;margin:0}
+.store-player,.audio-products,.producer-products {grid-column:1/-1}
+.store-player {margin-top:8px}
+.audio-products {margin-top:0;gap:8px}
+.audio-product {text-align:center;gap:4px;padding:10px;border-radius:5px}
+.audio-product .purchase {border:0;min-height:24px;padding:3px}
+.audio-product:not(.lossless),.producer-product.premium,.product-action .purchase {border-width:.5px}
+.producer-products {margin-top:8px;padding-top:12px;gap:8px}
+.producer-product {padding:10px;border-radius:5px}
+.pack-terms {text-align:center}
+@media(max-width:860px){.track-card{grid-template-columns:48px minmax(0,1fr);border-radius:12px}.track-cover{width:48px;border-radius:4px}}
 </style>
   </head>
 
@@ -513,6 +533,7 @@ body {background:#101010;color:#fff}
               <div class="track-info">
                 <p class="track-label">{track.label}</p>
                 <h2 class="track-title">{track.title}</h2>
+                <p class="track-artist">Itchy Lemon · Original Mix</p>
                 <p class="track-meta">{track.meta}</p>
 
                 <div class="store-player"><audio controls preload="none" src={track.preview || undefined} aria-label={`Listen to ${track.title}`}></audio></div>
