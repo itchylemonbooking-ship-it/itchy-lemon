@@ -165,9 +165,9 @@
       const cfStatus = document.querySelector("[data-cf-consent-status]");
       let metaChoice = getStoredConsent();
       let editing = false;
-      const compact = banner.querySelector("[data-consent-compact]");
-      const compactMode = /^\/store\/?$/.test(location.pathname);
-      const details = banner.querySelector("[data-consent-details]");
+      const compact = document.querySelector("[data-consent-compact]");
+      const compactMode = /^\/store\/?$/.test(location.pathname || "");
+      const details = document.querySelector("[data-consent-details]");
       const decided = (choice) => choice === "granted" || choice === "denied";
       const updateConsentInterface = () => {
         const bothDecided = decided(metaChoice) && decided(cloudflareChoice);
@@ -217,7 +217,7 @@
         updateConsentInterface();
       });
 
-      banner.querySelector("[data-consent-customize]")?.addEventListener("click", () => { editing = true; updateConsentInterface(); });
+      document.querySelector("[data-consent-customize]")?.addEventListener("click", () => { editing = true; updateConsentInterface(); });
       const chooseAll = (choice) => {
         metaChoice = choice;
         storeConsent(choice);
@@ -227,8 +227,8 @@
         finishChoice();
         if (choice === "denied") revokeCloudflareAnalytics();
       };
-      banner.querySelector("[data-consent-all-accept]")?.addEventListener("click", () => chooseAll("granted"));
-      banner.querySelector("[data-consent-all-reject]")?.addEventListener("click", () => chooseAll("denied"));
+      document.querySelector("[data-consent-all-accept]")?.addEventListener("click", () => chooseAll("granted"));
+      document.querySelector("[data-consent-all-reject]")?.addEventListener("click", () => chooseAll("denied"));
       updateConsentInterface();
     });
   })();
