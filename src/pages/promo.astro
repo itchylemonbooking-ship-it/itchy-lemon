@@ -51,6 +51,49 @@ const coverFull = coverDialog.querySelector<HTMLImageElement>(".cover-full")!;
 document.querySelectorAll<HTMLButtonElement>(".cover-open").forEach(button => button.addEventListener("click", () => { const img = button.querySelector("img")!; coverFull.src = img.currentSrc || img.src; coverFull.alt = img.alt; coverDialog.showModal(); }));
 coverDialog.querySelector(".cover-close")!.addEventListener("click", () => coverDialog.close());
 coverDialog.addEventListener("click", event => { if (event.target === coverDialog) coverDialog.close(); });
+
+// Campaign measurement only: no recipient identifiers and no changes to players.
+// Uses the existing optional HubSpot/Meta consent choice; reject/revoke means no event.
+const promoMetrics = () => {
+  const validSlugs = new Set(["inmyveins", "wideopen", "blasted", "amsterdam"]);
+  const group = new URLSearchParams(location.search).get("utm_content");
+  const audience = group === "dj" || group === "agency" ? group : "other";
+  const send = (name: string, slug?: string) => {
+    try {
+      if (!["itchylemon.com", "www.itchylemon.com"].includes(location.hostname)) return;
+      if (localStorage.getItem("itchyLemonTrackingConsentV2") !== "granted") return;
+      const fbq = (window as Window & { fbq?: (...args: unknown[]) => void }).fbq;
+      if (typeof fbq !== "function") return;
+      fbq("trackCustom", name, { source_page: "promo", audience, ...(slug ? { track_slug: slug } : {}) });
+    } catch { /* Analytics must never interrupt playback or downloading. */ }
+  };
+  const slugFrom = (url: string, action: string) => {
+    try {
+      const match = new URL(url).pathname.match(/^\/promo\/([a-z]+)\/([a-z]+)$/);
+      return match && match[2] === action && validSlugs.has(match[1]) ? match[1] : undefined;
+    } catch { return undefined; }
+  };
+  const played = new Set<string>();
+  document.querySelectorAll<HTMLAudioElement>("article audio").forEach(audio => {
+    audio.addEventListener("playing", () => {
+      const slug = slugFrom(audio.currentSrc || audio.src, "listen");
+      if (!slug || played.has(slug)) return;
+      played.add(slug);
+      send("PromoTrackPlay", slug);
+    });
+  });
+  document.querySelectorAll<HTMLAnchorElement>(".downloads a[download]").forEach(link => {
+    link.addEventListener("click", event => {
+      if (!event.isTrusted) return;
+      const slug = slugFrom(link.href, "download");
+      if (slug) send("PromoDownloadClick", slug);
+    });
+  });
+  document.querySelector<HTMLAnchorElement>("a.packbutton[download]")?.addEventListener("click", event => {
+    if (event.isTrusted) send("PromoPackClick");
+  });
+};
+promoMetrics();
 const players = document.querySelectorAll<HTMLAudioElement>("audio");
 const fmt=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 document.querySelectorAll<HTMLElement>(".wave-player").forEach(el=>{
