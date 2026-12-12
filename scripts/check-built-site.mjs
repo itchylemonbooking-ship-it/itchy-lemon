@@ -274,3 +274,47 @@ for (const route of routes) {
 }
 assert.match(read("privacy-policy/index.html"), /Cloudflare Web Analytics/);
 console.log("Cloudflare consent smoke tests passed (fresh, legacy, independent choices, rejection, repeat grant, revocation, cross-tab, preview host).");
+
+
+// Exercise the exact built DJ PROMO metrics script without sending real data.
+const promoHtml = read("promo/index.html");
+const promoScript = [...promoHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].find(match => match[1].includes("PromoTrackPlay") && match[1].includes("PromoPackClick"))?.[1];
+assert.ok(promoScript, "Missing DJ PROMO metrics script");
+function promoHarness({ consent = null, hostname = "itchylemon.com", search = "?utm_content=dj", sdk = true, storageFails = false } = {}) {
+  const calls = [];
+  let choice = consent;
+  const makeNode = (fields = {}) => ({ ...fields, handlers: {}, addEventListener(name, fn) { this.handlers[name] = fn; } });
+  const base = "https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/";
+  const audio = makeNode({ currentSrc: base + "blasted/listen" });
+  const other = makeNode({ currentSrc: base + "unknown/listen" });
+  const link = makeNode({ href: base + "blasted/download" });
+  const pack = makeNode({ href: base + "pack" });
+  const document = { querySelectorAll(selector) { return selector === "article audio" ? [audio, other] : selector === ".downloads a[download]" ? [link] : []; }, querySelector(selector) { return selector === "a.packbutton[download]" ? pack : null; } };
+  runInNewContext(promoScript, { document, window: sdk ? { fbq(...args) { calls.push(args); } } : {}, location: { hostname, search }, localStorage: { getItem() { if (storageFails) throw new Error("storage unavailable"); return choice; } }, URL, URLSearchParams });
+  return { calls, setConsent(value) { choice = value; }, play() { audio.handlers.playing(); }, invalidPlay() { other.handlers.playing(); }, download(trusted = true) { link.handlers.click({ isTrusted: trusted }); }, pack(trusted = true) { pack.handlers.click({ isTrusted: trusted }); } };
+}
+const promoFresh = promoHarness();
+promoFresh.play(); promoFresh.download(); promoFresh.pack();
+assert.equal(promoFresh.calls.length, 0, "Promo event without consent");
+promoFresh.setConsent("granted");
+promoFresh.play(); promoFresh.play(); promoFresh.invalidPlay(); promoFresh.download(false); promoFresh.pack(false);
+assert.equal(promoFresh.calls.length, 1, "Consent, duplicate play or untrusted action handling");
+promoFresh.download(); promoFresh.pack();
+assert.equal(promoFresh.calls.length, 3);
+assert.equal(promoFresh.calls[0][1], "PromoTrackPlay");
+assert.equal(promoFresh.calls[0][2].track_slug, "blasted");
+assert.equal(promoFresh.calls[1][1], "PromoDownloadClick");
+assert.equal(promoFresh.calls[2][1], "PromoPackClick");
+assert.equal(promoFresh.calls[0][2].audience, "dj");
+promoFresh.setConsent("denied");
+promoFresh.download(); promoFresh.pack();
+assert.equal(promoFresh.calls.length, 3, "Promo event after revocation");
+for (const opts of [{ consent: "denied" }, { consent: "granted", hostname: "preview.itchy-lemon.pages.dev" }, { consent: "granted", sdk: false }, { consent: "granted", storageFails: true }]) {
+  const h = promoHarness(opts); h.play(); h.download(); h.pack();
+  assert.equal(h.calls.length, 0, "Promo tracking must fail closed");
+}
+const agencyPromo = promoHarness({ consent: "granted", search: "?utm_content=agency" }); agencyPromo.play();
+assert.equal(agencyPromo.calls[0][2].audience, "agency");
+const unknownPromo = promoHarness({ consent: "granted", search: "?utm_content=unexpected" }); unknownPromo.play();
+assert.equal(unknownPromo.calls[0][2].audience, "other");
+console.log("DJ PROMO metrics smoke tests passed (consent, revocation, deduplication, trusted clicks, unknown slugs, group whitelist, preview, SDK/storage failures).");
