@@ -508,9 +508,13 @@ body {background:#101010;color:#fff}
 /* Restore original artwork size; align identification to artwork edges. */
 .track-card {grid-template-columns:180px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto;gap:8px 18px}
 .track-cover {width:180px;grid-row:1/4;align-self:start}
-.track-title {align-self:start}
-.track-artist {align-self:center}
-.track-meta {align-self:end}
+.track-title,.track-artist,.track-meta {align-self:start}
+.track-card {grid-template-rows:min-content min-content min-content auto auto auto}
+.track-cover {grid-row:1/5}
+.store-player {grid-row:5}
+.audio-products {grid-row:6}
+.producer-products {grid-row:7}
+.track-card {grid-template-rows:min-content min-content min-content minmax(0,1fr) auto auto auto}
 @media(max-width:980px){.track-card{grid-template-columns:150px minmax(0,1fr)}.track-cover{width:150px}}
 @media(max-width:520px){.track-card{grid-template-columns:min(150px,40%) minmax(0,1fr);gap:8px 12px}.track-cover{width:100%}}
 </style>
