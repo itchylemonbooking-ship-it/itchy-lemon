@@ -484,13 +484,13 @@ const tracks = originalReleases.map(release => ({
                   <span class="player-status" data-status>
                     Preview
                   </span>
-                </div>) : <p class="track-meta">Audio preview coming soon</p>}
+                </div>) : null}
               </div>
               <div class="track-side">
                 <span class="price">{track.price}</span>
 
                 <div class="track-actions">
-                  {track.buyUrl ? <a class="button button-primary" href={track.buyUrl}>Buy Track</a> : <button class="button button-primary" type="button" disabled>Coming soon</button>}
+                  {track.buyUrl ? <a class="button button-primary" href={track.buyUrl}>Buy Track</a> : null}
                   <a class="button button-secondary" href={track.listenUrl} aria-label={`Listen to ${track.title}`}>
                     Spotify
                   </a>
