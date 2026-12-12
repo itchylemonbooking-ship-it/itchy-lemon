@@ -5,7 +5,7 @@ import MetaPixel from "../components/MetaPixel.astro";
 import { originalReleases } from "../data/originalReleases";
 const tracks = originalReleases.map(release => ({
   ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
-  price: "€2.49", preview: "", buyUrl: "", listenUrl: release.spotify,
+  price: "€2.49", preview: "", wavBuyUrl: "", mp3BuyUrl: "",
 }));
 ---
 
@@ -183,6 +183,9 @@ const tracks = originalReleases.map(release => ({
         font-size: 15px;
         line-height: 1.6;
       }
+
+      .store-player { margin-top: 22px; min-width: 0; }
+      .store-player audio { width: 100%; display: block; color-scheme: dark; }
 
       .custom-player {
         display: grid;
@@ -451,49 +454,14 @@ const tracks = originalReleases.map(release => ({
                 <h2 class="track-title">{track.title}</h2>
                 <p class="track-meta">{track.meta}</p>
 
-                {track.preview ? (<div class="custom-player" data-player>
-                  <audio preload="metadata" src={track.preview}></audio>
-
-                  <button
-                    class="play-button"
-                    type="button"
-                    data-play
-                    aria-label={`Play preview of ${track.title}`}
-                  >
-                    ▶
-                  </button>
-
-                  <div class="progress-wrap">
-                    <input
-                      class="progress-bar"
-                      type="range"
-                      min="0"
-                      max="1000"
-                      value="0"
-                      step="1"
-                      data-progress
-                      aria-label={`Preview progress for ${track.title}`}
-                    />
-
-                    <div class="time-row">
-                      <span data-current>0:00</span>
-                      <span data-duration>0:00</span>
-                    </div>
-                  </div>
-
-                  <span class="player-status" data-status>
-                    Preview
-                  </span>
-                </div>) : null}
+                <div class="store-player"><audio controls preload="none" src={track.preview || undefined} aria-label={`Listen to ${track.title}`}></audio></div>
               </div>
               <div class="track-side">
                 <span class="price">{track.price}</span>
 
                 <div class="track-actions">
-                  {track.buyUrl ? <a class="button button-primary" href={track.buyUrl}>Buy Track</a> : null}
-                  <a class="button button-secondary" href={track.listenUrl} aria-label={`Listen to ${track.title}`}>
-                    Spotify
-                  </a>
+                  {track.wavBuyUrl ? <a class="button button-primary" href={track.wavBuyUrl}>WAV</a> : <button class="button button-primary" type="button" disabled>WAV</button>}
+                  {track.mp3BuyUrl ? <a class="button button-primary" href={track.mp3BuyUrl}>MP3</a> : <button class="button button-primary" type="button" disabled>MP3</button>}
                 </div>
               </div>
             </article>
@@ -517,79 +485,8 @@ const tracks = originalReleases.map(release => ({
     <MetaPixel />
 
     <script>
-      const players = document.querySelectorAll("[data-player]");
-
-      const formatTime = (seconds) => {
-        if (!Number.isFinite(seconds)) return "0:00";
-
-        const minutes = Math.floor(seconds / 60);
-        const remainingSeconds = Math.floor(seconds % 60)
-          .toString()
-          .padStart(2, "0");
-
-        return `${minutes}:${remainingSeconds}`;
-      };
-
-      const pauseOtherPlayers = (currentAudio) => {
-        players.forEach((player) => {
-          const audio = player.querySelector("audio");
-          const playButton = player.querySelector("[data-play]");
-          const status = player.querySelector("[data-status]");
-
-          if (audio !== currentAudio) {
-            audio.pause();
-            playButton.textContent = "▶";
-            status.textContent = "Preview";
-          }
-        });
-      };
-
-      players.forEach((player) => {
-        const audio = player.querySelector("audio");
-        const playButton = player.querySelector("[data-play]");
-        const progress = player.querySelector("[data-progress]");
-        const currentTime = player.querySelector("[data-current]");
-        const duration = player.querySelector("[data-duration]");
-        const status = player.querySelector("[data-status]");
-
-        audio.addEventListener("loadedmetadata", () => {
-          duration.textContent = formatTime(audio.duration);
-        });
-
-        playButton.addEventListener("click", () => {
-          if (audio.paused) {
-            pauseOtherPlayers(audio);
-            audio.play();
-            playButton.textContent = "❚❚";
-            status.textContent = "Playing";
-          } else {
-            audio.pause();
-            playButton.textContent = "▶";
-            status.textContent = "Paused";
-          }
-        });
-
-        audio.addEventListener("timeupdate", () => {
-          if (audio.duration) {
-            progress.value = (audio.currentTime / audio.duration) * 1000;
-          }
-
-          currentTime.textContent = formatTime(audio.currentTime);
-        });
-
-        progress.addEventListener("input", () => {
-          if (audio.duration) {
-            audio.currentTime = (progress.value / 1000) * audio.duration;
-          }
-        });
-
-        audio.addEventListener("ended", () => {
-          playButton.textContent = "▶";
-          status.textContent = "Preview";
-          progress.value = 0;
-          currentTime.textContent = "0:00";
-        });
-      });
-    </script>
+const players = document.querySelectorAll<HTMLAudioElement>("audio");
+players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
+</script>
   </body>
 </html>
