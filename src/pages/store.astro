@@ -505,6 +505,14 @@ body {background:#101010;color:#fff}
 .producer-product {padding:10px;border-radius:5px}
 .pack-terms {text-align:center}
 @media(max-width:860px){.track-card{grid-template-columns:48px minmax(0,1fr);border-radius:12px}.track-cover{width:48px;border-radius:4px}}
+/* Restore original artwork size; align identification to artwork edges. */
+.track-card {grid-template-columns:180px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto;gap:8px 18px}
+.track-cover {width:180px;grid-row:1/4;align-self:start}
+.track-title {align-self:start}
+.track-artist {align-self:center}
+.track-meta {align-self:end}
+@media(max-width:980px){.track-card{grid-template-columns:150px minmax(0,1fr)}.track-cover{width:150px}}
+@media(max-width:520px){.track-card{grid-template-columns:min(150px,40%) minmax(0,1fr);gap:8px 12px}.track-cover{width:100%}}
 </style>
   </head>
 
