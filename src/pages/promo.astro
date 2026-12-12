@@ -48,7 +48,7 @@ const packUrl: string = "https://itchy-lemon-promo-audio.itchylemon-booking.work
 const players = document.querySelectorAll<HTMLAudioElement>("audio");
 const fmt=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 document.querySelectorAll<HTMLElement>(".wave-player").forEach(el=>{
-const a=el.querySelector("audio")!, b=el.querySelector<HTMLButtonElement>(".wave-play")!, input=el.querySelector<HTMLInputElement>(".wave-seek input")!, time=el.querySelector<HTMLElement>(".wave-time span")!, progress=el.querySelector<HTMLElement>(".wave-progress")!, svg=el.querySelector("svg")!;
+const a=el.querySelector("audio")!, b=el.querySelector<HTMLButtonElement>(".wave-play")!, input=el.querySelector<HTMLInputElement>(".wave-seek input")!, time=el.querySelector<HTMLElement>(".wave-time span")!, progress=el.querySelector<HTMLElement>(".wave-progress")!, svg=el.querySelector(".wave-seek svg")!;
 const duration=Number(el.dataset.duration);let pending:number|null=null;
 const update=()=>{const t=pending??a.currentTime;const d=Number.isFinite(a.duration)?a.duration:duration;input.max=String(d);input.value=String(t);time.textContent=fmt(t)+" / "+fmt(d);const ratio=Math.max(0,Math.min(1,t/d));progress.style.left=(ratio*100)+"%";svg.querySelectorAll("rect").forEach((rect,i)=>rect.setAttribute("fill",i/120<ratio?"#d8ff3e":"#444"));b.classList.toggle("is-playing",!a.paused);b.setAttribute("aria-label",a.paused?"Play":"Pause");};
 const mute=el.querySelector<HTMLButtonElement>(".wave-mute")!, level=el.querySelector<HTMLInputElement>(".wave-level")!;
