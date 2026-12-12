@@ -54,10 +54,13 @@ const update=()=>{const t=pending??a.currentTime;const d=Number.isFinite(a.durat
 const mute=el.querySelector<HTMLButtonElement>(".wave-mute")!, level=el.querySelector<HTMLInputElement>(".wave-level")!;
 const syncVolume=()=>{level.value=String(a.muted?0:a.volume);mute.classList.toggle("is-muted",a.muted||a.volume===0);mute.setAttribute("aria-label",a.muted?"Unmute":"Mute");mute.setAttribute("aria-pressed",String(a.muted));};
 mute.addEventListener("click",()=>{a.muted=!a.muted;syncVolume();});level.addEventListener("input",()=>{a.volume=Number(level.value);a.muted=false;syncVolume();});a.addEventListener("volumechange",syncVolume);syncVolume();
-b.addEventListener("click",()=>{if(a.paused)a.play().catch(()=>{a.hidden=false;});else a.pause();});
+const controls=el.querySelector<HTMLElement>(".wave-controls")!;
+const showNative=()=>{controls.hidden=true;a.hidden=false;};
+const showCustom=()=>{a.hidden=true;controls.hidden=false;};
+b.addEventListener("click",()=>{if(a.paused)a.play().catch((err)=>{if(err.name!=="AbortError"&&a.paused)showNative();});else a.pause();});
 input.addEventListener("input",()=>{const t=Number(input.value);if(a.readyState===0){pending=t;a.load();}else a.currentTime=t;update();});
 a.addEventListener("loadedmetadata",()=>{if(pending!==null){a.currentTime=pending;pending=null;}update();});
-["timeupdate","play","pause","ended","seeked"].forEach(e=>a.addEventListener(e,update));a.addEventListener("error",()=>{a.hidden=false;});a.hidden=true;el.querySelector<HTMLElement>(".wave-controls")!.hidden=false;update();
+["timeupdate","play","pause","ended","seeked"].forEach(e=>a.addEventListener(e,update));a.addEventListener("error",showNative);a.addEventListener("playing",showCustom);showCustom();update();
 });
 players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
 </script>
