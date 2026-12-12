@@ -2,28 +2,11 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import MetaPixel from "../components/MetaPixel.astro";
 
-const tracks = [
-  {
-    label: "Single",
-    title: "New Age",
-    meta: "Melodic House & Techno · 120 BPM · Preview version",
-    price: "€2.49",
-    cover: "/store/new-age-cover.png",
-    preview: "/audio/previews/new-age-preview.mp3",
-    buyUrl: "#",
-    listenUrl: "#",
-  },
-  {
-    label: "Coming Soon",
-    title: "Next Release",
-    meta: "Dark / Melodic / Progressive · Preview coming soon",
-    price: "€2.49",
-    cover: "/store/new-age-cover.png",
-    preview: "/audio/previews/new-age-preview.mp3",
-    buyUrl: "#",
-    listenUrl: "#",
-  },
-];
+import { originalReleases } from "../data/originalReleases";
+const tracks = originalReleases.map(release => ({
+  ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
+  price: "€2.49", preview: "", buyUrl: "", listenUrl: release.spotify,
+}));
 ---
 
 <!doctype html>
@@ -306,6 +289,7 @@ const tracks = [
         white-space: nowrap;
       }
 
+      .button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
       .button:hover {
         transform: translateY(-1px);
       }
@@ -445,18 +429,15 @@ const tracks = [
       <SiteHeader />
 
       <main>
-        <p class="eyebrow">Private Store Preview</p>
+        <p class="eyebrow">ITCHY LEMON · MUSIC</p>
 
         <h1>Store</h1>
 
         <p class="lead">
-          Listen to selected previews and prepare original Itchy Lemon tracks for future direct purchase.
+          Original music. Direct from the artist.
         </p>
 
-        <section class="private-note" aria-label="Private store status">
-          <strong>Private preview page.</strong>
-          This store is currently hidden from the public menu and search engines. Purchase links, final artworks, previews, delivery settings and refund policy will be connected later.
-        </section>
+        <section class="private-note" aria-label="Store status"><strong>Store preview.</strong> Audio and checkout are not yet available. Prices and formats are provisional.</section>
 
         <section class="store-list" aria-label="Itchy Lemon tracks for sale">
           {tracks.map((track) => (
@@ -470,7 +451,7 @@ const tracks = [
                 <h2 class="track-title">{track.title}</h2>
                 <p class="track-meta">{track.meta}</p>
 
-                <div class="custom-player" data-player>
+                {track.preview ? (<div class="custom-player" data-player>
                   <audio preload="metadata" src={track.preview}></audio>
 
                   <button
@@ -503,18 +484,15 @@ const tracks = [
                   <span class="player-status" data-status>
                     Preview
                   </span>
-                </div>
+                </div>) : <p class="track-meta">Audio preview coming soon</p>}
               </div>
-
               <div class="track-side">
                 <span class="price">{track.price}</span>
 
                 <div class="track-actions">
-                  <a class="button button-primary" href={track.buyUrl} aria-label={`Buy ${track.title}`}>
-                    Buy Track
-                  </a>
+                  {track.buyUrl ? <a class="button button-primary" href={track.buyUrl}>Buy Track</a> : <button class="button button-primary" type="button" disabled>Coming soon</button>}
                   <a class="button button-secondary" href={track.listenUrl} aria-label={`Listen to ${track.title}`}>
-                    Listen
+                    Spotify
                   </a>
                 </div>
               </div>
@@ -523,7 +501,7 @@ const tracks = [
         </section>
 
         <p class="store-note">
-          Full downloads and purchase links will be connected later through Payhip, Gumroad, Stripe, Bandcamp or another checkout solution. For now, this page is prepared for previews, track metadata and future external checkout links.
+          Direct digital downloads. Support independent music.
         </p>
       </main>
 
