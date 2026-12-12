@@ -542,6 +542,8 @@ body {background:#101010;color:#fff}
 .audio-product {grid-template-rows:auto auto auto;align-content:center;min-height:0}
 .audio-product strong,.audio-product.lossless strong {color:#fff}
 .audio-product .audio-format {color:#fff}
+.audio-products {border-top:1px solid #444;padding-top:12px}
+.dj-heading {grid-column:1/-1;font-size:12px;letter-spacing:.18em;color:var(--acid);margin:0 0 4px}
 </style>
   </head>
 
@@ -574,7 +576,7 @@ body {background:#101010;color:#fff}
                 <p class="track-meta">{track.meta}</p>
 
                 <div class="store-player"><audio controls preload="none" src={track.preview || undefined} aria-label={`Listen to ${track.title}`}></audio></div>
-                <div class="audio-products">
+                <div class="audio-products"><h3 class="dj-heading">FOR DJS</h3>
                   {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
                     <div class:list={["audio-product", p.id === "wav" && "lossless"]}>
                       <strong>BUY {p.id.toUpperCase()}</strong><span class="audio-format">{p.id === "mp3" ? "320 kbps" : "Lossless"}</span><span class="product-price">{price(p)}</span>
