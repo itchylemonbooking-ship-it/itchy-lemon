@@ -14,7 +14,8 @@ export default {
     headers["Access-Control-Allow-Origin"] = origin;
     if (request.method !== "POST") return respond(405);
     const url = new URL(request.url);
-    if (url.search || request.body !== null) return respond(400);
+    // Cloudflare may expose an empty POST as a body stream; do not read or store it.
+    if (url.search || (request.headers.has("Content-Length") && request.headers.get("Content-Length") !== "0")) return respond(400);
     const parts = url.pathname.split("/");
     if (parts.length !== 6 || parts[1] !== "event") return respond(404);
     const [, , event, track, channel, audience] = parts;
