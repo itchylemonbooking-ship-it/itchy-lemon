@@ -84,3 +84,36 @@ assert.equal((await packReq({method:"POST"})).status,405);
 const full=await packReq();assert.equal(full.status,200);assert.equal(full.headers.get("Content-Length"),String(packSize));assert.equal(full.headers.get("ETag"),'"'+packEtag+'"');assert.equal((await full.arrayBuffer()).byteLength,packSize);
 wrong=true;assert.equal((await packReq()).status,503);wrong=false;missing=true;assert.equal((await packReq()).status,503);
 console.log("Static PROMO PACK endpoint checks passed: fixed ZIP, GET, HEAD, range/resume, integrity metadata, missing object.");
+
+
+/* One-time production QA: verify a standard ZIP with an independent extractor. */
+const {createHash}=await import("node:crypto");
+const {mkdtempSync,writeFileSync,rmSync,readFileSync}=await import("node:fs");
+const {tmpdir}=await import("node:os");
+const {execFileSync}=await import("node:child_process");
+const {join:joinPath}=await import("node:path");
+const live="https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/pack";
+const hash=(b)=>createHash("sha256").update(b).digest("hex");
+const expectedHash="27d140f6fe890ee64da51f31fe7cc044c2a49b87a3290cd4758b0cfdd42d8cf8";
+const head=await fetch(live,{method:"HEAD",signal:AbortSignal.timeout(20000)});
+assert.equal(head.status,200);assert.equal(head.headers.get("content-length"),String(packSize));
+assert.equal(head.headers.get("accept-ranges"),"bytes");
+const res=await fetch(live,{signal:AbortSignal.timeout(90000)});
+assert.equal(res.status,200);assert.match(res.headers.get("content-type"),/^application\/zip/i);
+assert.equal(res.headers.get("content-length"),String(packSize));
+const bytes=new Uint8Array(await res.arrayBuffer());
+assert.equal(bytes.length,packSize);assert.equal(hash(bytes),expectedHash);
+const dir=mkdtempSync(joinPath(tmpdir(),"il-pack-"));
+try {
+  const zip=joinPath(dir,"pack.zip");writeFileSync(zip,bytes);
+  console.log(execFileSync("unzip",["-t",zip],{encoding:"utf8"}));
+  const namesOut=execFileSync("unzip",["-Z1",zip],{encoding:"utf8"}).trim().split("\n");
+  assert.deepEqual(namesOut,[...names,pdfName]);
+  execFileSync("unzip",["-q",zip,"-d",joinPath(dir,"extracted")]);
+  const hashes=["38ffea7e268008c0ac29bf6fbf0335be03de5773e2d4500c62234fa335c4ea4f","50c5e79bfad083d532da0945c96a677757dbb978a63fc57c3623f87e667d51af","5647c2be5f66d7f3a82ee2a4eb89a3e0d3b3765220c9b8aff1ded402cd8f27ce","81092607e38477c9ddc13718ccac07251f2ef736f17592c4917306b5d2a3ad7e","f850aeda85567dc8047825615f079bb2f7f68c74f4d4c59ce181b3a24b2b748c"];
+  namesOut.forEach((name,i)=>assert.equal(hash(readFileSync(joinPath(dir,"extracted",name))),hashes[i]));
+}finally{rmSync(dir,{recursive:true,force:true});}
+const tail=await fetch(live,{headers:{Range:"bytes=-22"},signal:AbortSignal.timeout(20000)});
+assert.equal(tail.status,206);assert.equal(tail.headers.get("content-range"),"bytes "+(packSize-22)+"-"+(packSize-1)+"/"+packSize);
+assert.deepEqual(new Uint8Array(await tail.arrayBuffer()),bytes.slice(-22));
+console.log("LIVE STATIC PROMO PACK VERIFIED: standard unzip extraction, all 5 SHA-256 hashes, 65963726 bytes, resumable transfer.");
