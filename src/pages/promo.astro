@@ -77,7 +77,7 @@ players.forEach(player => player.addEventListener("play", () => players.forEach(
   const endpoint = "https://itchy-lemon-promo-metrics.itchylemon-booking.workers.dev/event/";
   const validSlugs = new Set(["inmyveins", "wideopen", "blasted", "amsterdam"]);
   const params = new URLSearchParams(location.search);
-  const channel = params.get("utm_source") === "gmail" && params.get("utm_medium") === "email" && params.get("utm_campaign") === "dj_promo_pilot" ? "gmail" : "other";
+  const channel = params.get("promo_test") === "1" ? "qa" : params.get("utm_source") === "gmail" && params.get("utm_medium") === "email" && params.get("utm_campaign") === "dj_promo_pilot" ? "gmail" : "other";
   const group = params.get("utm_content");
   const audience = channel === "gmail" && (group === "dj" || group === "agency") ? group : "other";
   const send = (event, slug = "none") => {
@@ -103,6 +103,7 @@ players.forEach(player => player.addEventListener("play", () => players.forEach(
   const visit = () => { if (!visited && send("visit")) visited = true; };
   visit();
   document.addEventListener("click", visit);
+  window.addEventListener("itchylemon:analytics-consent", visit);
   window.addEventListener("storage", visit);
   window.addEventListener("pageshow", visit);
   const played = new Set();
