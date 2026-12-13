@@ -182,7 +182,7 @@ const consentScript = consentScripts.find((match) => match[1].includes("itchyLem
 assert.ok(consentScript, "Missing Cloudflare consent controller");
 const cfKey = "itchyLemonCloudflareAnalyticsConsentV1";
 const oldKey = "itchyLemonTrackingConsentV2";
-function consentHarness(initial = {}, hostname = "itchylemon.com") {
+function consentHarness(initial = {}, hostname = "itchylemon.com", metaFails = false) {
   const values = new Map(Object.entries(initial));
   const nodes = new Map();
   const scripts = [];
@@ -203,7 +203,7 @@ function consentHarness(initial = {}, hostname = "itchylemon.com") {
     cookie: "",
   };
   const window = {
-    fbq(...args) { events.push(args); },
+    fbq(...args) { if (metaFails) throw new Error("blocked Meta"); events.push(args); },
     addEventListener(name, fn) { listeners[name] = fn; },
     dispatchEvent(event) { events.push([event.type, event.detail]); },
   };
@@ -253,11 +253,18 @@ allRejected.click("[data-consent-all-reject]");
 assert.equal(allRejected.count(), 0);
 assert.equal(allRejected.values.get(cfKey), "denied");
 assert.equal(allRejected.values.get(oldKey), "denied");
-const allAccepted = consentHarness();
+const allAccepted = consentHarness({}, "itchylemon.com", true);
 allAccepted.click("[data-consent-all-accept]");
 assert.equal(allAccepted.count(), 1);
 assert.equal(allAccepted.values.get(cfKey), "granted");
 assert.equal(allAccepted.values.get(oldKey), "granted");
+assert.equal(allAccepted.nodes.get("[data-meta-consent]").hidden,true);
+assert.ok(allAccepted.events.some(([name,detail]) => name === "itchylemon:analytics-consent" && detail === "granted"));
+const alreadyDecided = consentHarness({ [cfKey]: "denied", [oldKey]: "denied" });
+assert.equal(alreadyDecided.nodes.get("[data-meta-consent]").hidden,true);
+assert.equal(alreadyDecided.nodes.get("[data-meta-consent-settings]").hidden,false);
+assert.match(read("promo/index.html"), /data-consent-all-reject[^>]*>Deny all<\/button>/);
+assert.match(read("promo/index.html"), /data-consent-all-accept[^>]*>Accept all<\/button>/);
 const revoked = consentHarness({ [cfKey]: "granted" });
 revoked.values.set(cfKey, "denied");
 revoked.listeners.storage({ key: cfKey });
@@ -293,7 +300,7 @@ function promoHarness({ consent = null, hostname = "itchylemon.com", search = "?
   const document = makeNode({ querySelectorAll(selector) { return selector === "article audio" ? [audio, other] : selector === ".downloads a[download]" ? [link] : []; }, querySelector(selector) { return selector === "a.packbutton[download]" ? pack : null; } });
   const window = makeNode();
   runInNewContext(promoScript, { document, window, fetch: sdk ? (url, opts) => { calls.push([url,opts]); return Promise.resolve({ok:true}); } : undefined, location: { hostname, search }, localStorage: { getItem(key) { assert.equal(key,"itchyLemonCloudflareAnalyticsConsentV1"); if (storageFails) throw new Error("storage unavailable"); return choice; } }, URL, URLSearchParams });
-  return { calls, setConsent(value) { choice = value; }, visit() { document.handlers.click(); }, play() { audio.handlers.playing(); }, invalidPlay() { other.handlers.playing(); }, download(trusted = true) { link.handlers.click({ isTrusted: trusted }); }, pack(trusted = true) { pack.handlers.click({ isTrusted: trusted }); } };
+  return { calls, setConsent(value) { choice = value; window.handlers["itchylemon:analytics-consent"](); }, visit() { document.handlers.click(); }, play() { audio.handlers.playing(); }, invalidPlay() { other.handlers.playing(); }, download(trusted = true) { link.handlers.click({ isTrusted: trusted }); }, pack(trusted = true) { pack.handlers.click({ isTrusted: trusted }); } };
 }
 const promoFresh = promoHarness();
 promoFresh.visit(); promoFresh.play(); promoFresh.download(); promoFresh.pack();
@@ -318,6 +325,8 @@ for (const opts of [{ consent: "denied" }, { consent: "granted", hostname: "prev
 }
 const agencyPromo = promoHarness({ consent: "granted", search: "?utm_source=gmail&utm_medium=email&utm_campaign=dj_promo_pilot&utm_content=agency" }); agencyPromo.play();
 assert.ok(agencyPromo.calls[1][0].endsWith("/play/blasted/gmail/agency"));
+const testPromo = promoHarness({ consent: "granted", search: "?promo_test=1&utm_source=gmail&utm_medium=email&utm_campaign=dj_promo_pilot&utm_content=dj" }); testPromo.play();
+assert.ok(testPromo.calls[1][0].endsWith("/play/blasted/qa/other"));
 const unknownPromo = promoHarness({ consent: "granted", search: "?utm_content=agency" }); unknownPromo.play();
 assert.ok(unknownPromo.calls[1][0].endsWith("/play/blasted/other/other"));
 console.log("DJ PROMO website metrics smoke tests passed (independent consent, revocation, deduplication, trusted clicks, attribution, preview, SDK/storage failures).");

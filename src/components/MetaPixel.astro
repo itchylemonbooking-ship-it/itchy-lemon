@@ -17,6 +17,7 @@
         // If a persistent grant cannot be overwritten, try removing it.
         if (choice === "denied") { try { localStorage.removeItem(cloudflareConsentKey); } catch {} }
       }
+      window.dispatchEvent(new CustomEvent("itchylemon:analytics-consent", { detail: choice }));
     };
     const loadCloudflareAnalytics = () => {
       if (!officialHost || cloudflareChoice !== "granted" || cloudflareLoaded) return;
@@ -135,13 +136,12 @@
      * Returning visitor:
      * only load Meta if consent was previously granted.
      */
-    if (getStoredConsent() === "granted") {
-      loadMetaPixel();
-    } else {
-      revokeMetaPixel();
-    }
+    try {
+      if (getStoredConsent() === "granted") loadMetaPixel();
+      else revokeMetaPixel();
+    } catch { /* Optional marketing scripts must not prevent privacy controls. */ }
 
-    document.addEventListener("DOMContentLoaded", () => {
+    const initConsentInterface = () => {
       const banner = document.querySelector("[data-meta-consent]");
       const acceptButton = document.querySelector(
         "[data-meta-consent-accept]"
@@ -188,14 +188,14 @@
       acceptButton?.addEventListener("click", () => {
         metaChoice = "granted";
         storeConsent("granted");
-        loadMetaPixel();
+        try { loadMetaPixel(); } catch { /* Optional SDK unavailable. */ }
         finishChoice();
       });
 
       rejectButton?.addEventListener("click", () => {
         metaChoice = "denied";
         storeConsent("denied");
-        revokeMetaPixel();
+        try { revokeMetaPixel(); } catch { /* Optional SDK unavailable. */ }
         finishChoice();
       });
 
@@ -221,15 +221,20 @@
         metaChoice = choice;
         storeConsent(choice);
         storeCloudflareConsent(choice);
-        if (choice === "granted") { loadMetaPixel(); loadCloudflareAnalytics(); }
-        else { revokeMetaPixel(); }
+        if (choice === "granted") {
+          loadCloudflareAnalytics();
+          try { loadMetaPixel(); } catch { /* Optional SDK unavailable. */ }
+        } else { try { revokeMetaPixel(); } catch { /* Optional SDK unavailable. */ } }
         finishChoice();
         if (choice === "denied") revokeCloudflareAnalytics();
       };
       banner.querySelector("[data-consent-all-accept]")?.addEventListener("click", () => chooseAll("granted"));
       banner.querySelector("[data-consent-all-reject]")?.addEventListener("click", () => chooseAll("denied"));
       updateConsentInterface();
-    });
+    };
+    if (document.readyState === "loading" || !document.readyState) {
+      document.addEventListener("DOMContentLoaded", initConsentInterface, { once: true });
+    } else initConsentInterface();
   })();
 </script>
 
@@ -251,19 +256,19 @@
     </div>
 
     <div data-consent-compact>
-      <p class="compact-copy">We use optional analytics and marketing tools to measure website usage and advertising. <a href="/privacy-policy">Privacy Policy</a></p>
-      <div class="meta-consent__actions"><button class="meta-consent__button" type="button" data-consent-all-reject>Reject all</button><button class="meta-consent__button" type="button" data-consent-all-accept>Accept all</button></div>
+      <p class="compact-copy">We use optional website analytics (Cloudflare) and marketing tools (HubSpot and Meta). Choose whether to allow them. <a href="/privacy-policy">Privacy Policy</a></p>
+      <div class="meta-consent__actions"><button class="meta-consent__button" type="button" data-consent-all-reject>Deny all</button><button class="meta-consent__button" type="button" data-consent-all-accept>Accept all</button></div>
       <button class="compact-settings" type="button" data-consent-customize>Privacy Settings</button>
     </div>
     <div class="meta-consent__group" data-cf-consent-group>
-      <p class="meta-consent__service">Cloudflare Web Analytics <span data-cf-consent-status aria-live="polite"></span></p>
+      <p class="meta-consent__service">Website analytics <span data-cf-consent-status aria-live="polite"></span></p>
       <div class="meta-consent__actions">
         <button class="meta-consent__button" type="button" data-cf-consent-reject>Reject</button>
         <button class="meta-consent__button meta-consent__button--accept" type="button" data-cf-consent-accept>Accept</button>
       </div>
     </div>
     <div class="meta-consent__group" data-meta-consent-group>
-      <p class="meta-consent__service">HubSpot analytics &amp; Meta Pixel <span data-meta-consent-status aria-live="polite"></span></p>
+      <p class="meta-consent__service">Marketing analytics <span data-meta-consent-status aria-live="polite"></span></p>
       <div class="meta-consent__actions">
       <button
         class="meta-consent__button"
@@ -291,7 +296,7 @@
   data-meta-consent-settings
   hidden
 >
-  Privacy
+  Privacy Settings
 </button>
 
 <style>
