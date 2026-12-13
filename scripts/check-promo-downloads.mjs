@@ -45,7 +45,7 @@ function unpack(bytes){
   assert.equal(p,end);
   return entries;
 }
-for(const [path,expected] of [["pack",names],...Object.keys(tracks).map((slug,i)=>[slug+"/download",[names[i]]])]){
+for(const [path,expected] of Object.keys(tracks).map((slug,i)=>[slug+"/download",[names[i]]])){
   const res=await request(path);assert.equal(res.status,200);assert.equal(res.headers.get("Content-Type"),"application/zip");assert.match(res.headers.get("Content-Disposition"),/\.zip"$/);
   const entries=unpack(new Uint8Array(await res.arrayBuffer()));
   assert.deepEqual([...entries.keys()],[...expected,pdfName]);
@@ -63,4 +63,24 @@ assert.deepEqual(new Uint8Array(await range.arrayBuffer()),objects.get("mp3/"+na
 assert.equal((await request("amsterdam/cover",{method:"HEAD"})).headers.get("Content-Type"),"image/jpeg");
 assert.equal((await request("amsterdam/download",{method:"POST"})).status,405);
 assert.equal((await request("anything/wav")).status,404);
-console.log("DJ PROMO download ZIP smoke tests passed: each track plus one PDF, pack plus one PDF, CRC, bytes, missing PDF, HEAD, range and cover.");
+console.log("DJ PROMO download ZIP smoke tests passed: each individual track plus one PDF, CRC, bytes, missing PDF, HEAD, range and cover.");
+
+/* Static archive endpoint uses the exact verified object, not MP3 reads or ZIP generation. */
+const packKey="promo/archives/ITCHY_LEMON_DJ_PROMO_PACK-v1.zip";
+const packSize=65963726,packEtag="7651958e515c5a16633c27252b3f83fb";
+const packMeta={size:packSize,etag:packEtag};
+let calls=[],missing=false,wrong=false;
+const packEnv={AUDIO:{
+ async head(key){calls.push(["head",key]);assert.equal(key,packKey);return missing?null:{...packMeta,etag:wrong?"wrong":packEtag};},
+ async get(key,opts){calls.push(["get",key,opts]);assert.equal(key,packKey);assert.equal(opts.onlyIf.etagMatches,packEtag);const b=new Uint8Array(opts.range?.length??packSize);b[0]=80;return {...packMeta,body:new ReadableStream({start(c){c.enqueue(b);c.close();}})};}
+}};
+const packReq=(init)=>worker.fetch(new Request("https://example.test/promo/pack",init),packEnv);
+const ph=await packReq({method:"HEAD"});assert.equal(ph.status,200);assert.equal(ph.headers.get("Content-Length"),String(packSize));assert.equal(ph.headers.get("Content-Type"),"application/zip");assert.equal(ph.body,null);assert.equal(calls.length,1);
+const part=await packReq({headers:{Range:"bytes=0-63"}});assert.equal(part.status,206);assert.equal(part.headers.get("Content-Range"),"bytes 0-63/"+packSize);assert.equal(part.headers.get("Content-Length"),"64");assert.equal((await part.arrayBuffer()).byteLength,64);
+const suffix=await packReq({headers:{Range:"bytes=-22"}});assert.equal(suffix.status,206);assert.equal(suffix.headers.get("Content-Range"),"bytes "+(packSize-22)+"-"+(packSize-1)+"/"+packSize);await suffix.arrayBuffer();
+assert.equal((await packReq({headers:{Range:"bytes="+packSize+"-"}})).status,416);
+assert.equal((await packReq({headers:{Range:"bytes=-0"}})).status,416);
+assert.equal((await packReq({method:"POST"})).status,405);
+const full=await packReq();assert.equal(full.status,200);assert.equal(full.headers.get("Content-Length"),String(packSize));assert.equal(full.headers.get("ETag"),'"'+packEtag+'"');assert.equal((await full.arrayBuffer()).byteLength,packSize);
+wrong=true;assert.equal((await packReq()).status,503);wrong=false;missing=true;assert.equal((await packReq()).status,503);
+console.log("Static PROMO PACK endpoint checks passed: fixed ZIP, GET, HEAD, range/resume, integrity metadata, missing object.");
