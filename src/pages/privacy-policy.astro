@@ -1,6 +1,6 @@
 ---
 import SiteHeader from "../components/SiteHeader.astro";
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 ---
 
 <!doctype html>
@@ -9,7 +9,7 @@ import MetaPixel from "../components/MetaPixel.astro";
     <meta charset="UTF-8" />
     <meta
       name="description"
-      content="Privacy Policy for Itchy Lemon. Learn how personal data is collected, used and protected when using this website, booking forms, EPK downloads and optional analytics or advertising technologies."
+      content="Privacy Policy for Itchy Lemon. Learn how personal data is collected, used and protected when using this website, booking forms, EPK downloads and optional analytics technologies."
     />
     <meta name="author" content="Itchy Lemon" />
     <meta name="theme-color" content="#07090c" />
@@ -253,7 +253,7 @@ import MetaPixel from "../components/MetaPixel.astro";
               <li>Consent preferences for marketing communications</li>
               <li>
                 Basic website and form interaction data collected through
-                analytics, advertising or CRM tools when applicable
+                analytics or CRM tools when applicable
               </li>
             </ul>
           </section>
@@ -287,7 +287,7 @@ import MetaPixel from "../components/MetaPixel.astro";
               </li>
 
               <li>
-                To understand website usage and measure advertising
+                To understand website usage and measure website
                 performance when you have consented to optional tracking
               </li>
 
@@ -307,7 +307,7 @@ import MetaPixel from "../components/MetaPixel.astro";
             <ul>
               <li>
                 <strong>Consent:</strong> when you agree to receive marketing
-                communications or consent to optional analytics or advertising
+                communications or consent to optional analytics
                 tracking.
               </li>
 
@@ -349,12 +349,12 @@ import MetaPixel from "../components/MetaPixel.astro";
             <p>
               This website may use browser storage and optional tracking
               technologies to remember privacy preferences and, where consent
-              has been given, measure website and advertising performance.
+              has been given, measure website usage and performance.
             </p>
 
             <p>
               Your separate choices for Cloudflare Web Analytics and for HubSpot
-              analytics with Meta Pixel are stored locally in your browser so that
+              analytics are stored locally in your browser so that
               the website can remember whether you selected <strong>Accept</strong>
               or <strong>Reject</strong> for each option.
             </p>
@@ -366,7 +366,7 @@ import MetaPixel from "../components/MetaPixel.astro";
               or browser storage for its measurements. The website itself stores
               your consent preference. Rejecting this service prevents the beacon
               from loading; withdrawing consent stops it on subsequent page loads.
-              Your previous HubSpot and Meta preferences do not constitute consent
+              Your previous contact analytics preferences do not constitute consent
               to Cloudflare Web Analytics.
               On DJ Promo, this same optional website analytics choice also enables
               aggregate counts of page arrivals, audio playback starts and download
@@ -379,14 +379,14 @@ import MetaPixel from "../components/MetaPixel.astro";
             </p>
 
             <p>
-              HubSpot analytics and the Meta Pixel remain subject to their own
-              separate optional tracking choice. Rejecting that choice keeps the
-              Meta Pixel disabled.
+              Contact analytics remain subject to their own separate optional
+              tracking choice. Rejecting that choice disables optional contact
+              analytics. Forms and essential contact services remain available.
             </p>
 
             <p>
               After making a choice, you can reopen the privacy controls using
-              the <strong>Privacy</strong> button displayed on the website and
+              the <strong>Privacy Settings</strong> button displayed on the website and
               change your preference.
             </p>
           </section>
@@ -396,7 +396,7 @@ import MetaPixel from "../components/MetaPixel.astro";
 
             <p>
               We may use third-party services to manage forms, contacts,
-              analytics, advertising measurement and communication. These
+              analytics and communication. These
               services may process data on our behalf or according to their own
               privacy terms.
             </p>
@@ -405,13 +405,6 @@ import MetaPixel from "../components/MetaPixel.astro";
               <li>
                 <strong>HubSpot:</strong> used for forms, CRM, contact
                 management, lead tracking and related notifications.
-              </li>
-
-              <li>
-                <strong>Meta Pixel:</strong> an optional advertising and
-                measurement technology used to understand website visits and
-                measure the performance of advertising campaigns. It is only
-                activated on this website after you accept optional tracking.
               </li>
 
               <li>
@@ -431,33 +424,7 @@ import MetaPixel from "../components/MetaPixel.astro";
           </section>
 
           <section>
-            <h2>8. Meta Pixel</h2>
-
-            <p>
-              If you choose to accept optional tracking, this website loads the
-              Meta Pixel provided by Meta.
-            </p>
-
-            <p>
-              The Meta Pixel may be used to measure visits and interactions
-              with the website, evaluate advertising performance and help
-              create audiences for advertising purposes.
-            </p>
-
-            <p>
-              The Meta Pixel is not activated if you have not given consent or
-              if you select <strong>Reject</strong>.
-            </p>
-
-            <p>
-              Information processed through Meta technologies may also be
-              handled by Meta according to its own privacy and data processing
-              terms.
-            </p>
-          </section>
-
-          <section>
-            <h2>9. How long we keep your data</h2>
+            <h2>8. How long we keep your data</h2>
 
             <p>
               We keep personal data only for as long as necessary for the
@@ -474,7 +441,7 @@ import MetaPixel from "../components/MetaPixel.astro";
           </section>
 
           <section>
-            <h2>10. Your rights</h2>
+            <h2>9. Your rights</h2>
 
             <p>
               Depending on applicable law, you may have the right to:
@@ -501,7 +468,7 @@ import MetaPixel from "../components/MetaPixel.astro";
           </section>
 
           <section>
-            <h2>11. How to contact us</h2>
+            <h2>10. How to contact us</h2>
 
             <p>
               If you have any questions about this Privacy Policy, want to
@@ -519,7 +486,7 @@ import MetaPixel from "../components/MetaPixel.astro";
           </section>
 
           <section>
-            <h2>12. Updates to this policy</h2>
+            <h2>11. Updates to this policy</h2>
 
             <p>
               This Privacy Policy may be updated from time to time to reflect
@@ -542,6 +509,6 @@ import MetaPixel from "../components/MetaPixel.astro";
       </footer>
     </div>
 
-    <MetaPixel />
+    <PrivacyConsent />
   </body>
 </html>

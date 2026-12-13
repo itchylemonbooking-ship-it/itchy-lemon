@@ -95,7 +95,7 @@ for (const config of [
   )?.[1];
 
   assert.equal(idAttribute, config.formId, config.route + ": wrong embed form ID");
-  assert.equal(jsId, config.formId, config.route + ": tracking form ID mismatch");
+  if (config.route === "press-kit") assert.equal(jsId, config.formId, config.route + ": callback form ID mismatch");
   assert.match(html, /class=["']hs-form-frame["']/i);
   assert.match(html, /data-portal-id=["']148590426["']/i);
   assert.match(html, /data-region=["']eu1["']/i);
@@ -105,18 +105,11 @@ for (const config of [
     html.includes("https://js-eu1.hsforms.net/forms/embed/148590426.js"),
     "Missing HubSpot form loader: " + config.route
   );
-  assert.ok(
-    source.includes("isTrustedHubSpotOrigin(event.origin)"),
-    "Missing legacy callback origin check: " + config.route
-  );
-  assert.ok(
-    source.includes("submittedFormId !== " + config.formVar),
-    "Missing exact form ID validation: " + config.route
-  );
-  assert.ok(
-    source.includes('localStorage.getItem("itchyLemonTrackingConsentV2") === "granted"'),
-    "Missing Meta consent check: " + config.route
-  );
+  if (config.route === "press-kit") {
+    assert.ok(source.includes("isTrustedHubSpotOrigin(event.origin)"), "Missing legacy callback origin check");
+    assert.ok(source.includes("submittedFormId !== " + config.formVar), "Missing exact form ID validation");
+    assert.ok(source.includes("handleSuccessfulEpkSubmission"), "Missing EPK success handling");
+  }
 }
 
 const pressKitHtml = read("press-kit/index.html");
@@ -182,7 +175,7 @@ const consentScript = consentScripts.find((match) => match[1].includes("itchyLem
 assert.ok(consentScript, "Missing Cloudflare consent controller");
 const cfKey = "itchyLemonCloudflareAnalyticsConsentV1";
 const oldKey = "itchyLemonTrackingConsentV2";
-function consentHarness(initial = {}, hostname = "itchylemon.com", metaFails = false) {
+function consentHarness(initial = {}, hostname = "itchylemon.com") {
   const values = new Map(Object.entries(initial));
   const nodes = new Map();
   const scripts = [];
@@ -203,7 +196,6 @@ function consentHarness(initial = {}, hostname = "itchylemon.com", metaFails = f
     cookie: "",
   };
   const window = {
-    fbq(...args) { if (metaFails) throw new Error("blocked Meta"); events.push(args); },
     addEventListener(name, fn) { listeners[name] = fn; },
     dispatchEvent(event) { events.push([event.type, event.detail]); },
   };
@@ -224,22 +216,22 @@ fresh.click("[data-cf-consent-reject]");
 assert.equal(fresh.count(), 0);
 assert.equal(fresh.values.get(cfKey), "denied");
 assert.equal(fresh.values.has(oldKey), false, "Cloudflare choice changes existing tracking");
-fresh.click("[data-meta-consent-accept]");
+fresh.click("[data-contact-consent-accept]");
 assert.equal(fresh.count(), 0);
 assert.equal(fresh.values.get(oldKey), "granted");
 const legacy = consentHarness({ [oldKey]: "granted" });
 assert.equal(legacy.count(), 0, "Legacy grant must not imply Cloudflare consent");
 assert.equal(legacy.nodes.get("[data-consent-compact]").hidden, false);
 legacy.click("[data-consent-customize]");
-assert.equal(legacy.nodes.get("[data-meta-consent-group]").hidden, false);
+assert.equal(legacy.nodes.get("[data-contact-consent-group]").hidden, false);
 assert.equal(legacy.nodes.get("[data-cf-consent-group]").hidden, false);
 legacy.click("[data-cf-consent-accept]");
 assert.equal(legacy.count(), 1);
 assert.equal(legacy.values.get(oldKey), "granted");
-legacy.click("[data-meta-consent-settings]");
+legacy.click("[data-privacy-consent-settings]");
 legacy.click("[data-cf-consent-accept]");
 assert.equal(legacy.count(), 1, "Duplicate manual beacon");
-legacy.click("[data-meta-consent-settings]");
+legacy.click("[data-privacy-consent-settings]");
 legacy.click("[data-cf-consent-reject]");
 assert.equal(legacy.values.get(cfKey), "denied");
 assert.equal(legacy.values.get(oldKey), "granted");
@@ -253,16 +245,16 @@ allRejected.click("[data-consent-all-reject]");
 assert.equal(allRejected.count(), 0);
 assert.equal(allRejected.values.get(cfKey), "denied");
 assert.equal(allRejected.values.get(oldKey), "denied");
-const allAccepted = consentHarness({}, "itchylemon.com", true);
+const allAccepted = consentHarness();
 allAccepted.click("[data-consent-all-accept]");
 assert.equal(allAccepted.count(), 1);
 assert.equal(allAccepted.values.get(cfKey), "granted");
 assert.equal(allAccepted.values.get(oldKey), "granted");
-assert.equal(allAccepted.nodes.get("[data-meta-consent]").hidden,true);
+assert.equal(allAccepted.nodes.get("[data-privacy-consent]").hidden,true);
 assert.ok(allAccepted.events.some(([name,detail]) => name === "itchylemon:analytics-consent" && detail === "granted"));
 const alreadyDecided = consentHarness({ [cfKey]: "denied", [oldKey]: "denied" });
-assert.equal(alreadyDecided.nodes.get("[data-meta-consent]").hidden,true);
-assert.equal(alreadyDecided.nodes.get("[data-meta-consent-settings]").hidden,false);
+assert.equal(alreadyDecided.nodes.get("[data-privacy-consent]").hidden,true);
+assert.equal(alreadyDecided.nodes.get("[data-privacy-consent-settings]").hidden,false);
 assert.match(read("promo/index.html"), /data-consent-all-reject[^>]*>Deny all<\/button>/);
 assert.match(read("promo/index.html"), /data-consent-all-accept[^>]*>Accept all<\/button>/);
 const revoked = consentHarness({ [cfKey]: "granted" });
@@ -273,13 +265,32 @@ for (const route of routes) {
   const file = route === "/" ? "index.html" : join(route.slice(1), "index.html");
   const html = read(file);
   // Public pages with the existing privacy controls must carry the new service choice.
-  if (html.includes("data-meta-consent-accept")) {
+  if (html.includes("data-contact-consent-accept")) {
     assert.ok(html.includes("data-cf-consent-accept"), "Missing Cloudflare choice: " + route);
     assert.ok(html.includes("data-cf-consent-reject"), "Missing Cloudflare rejection: " + route);
   }
   assert.doesNotMatch(html, /<script\b[^>]*\bsrc=["']https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js/i, "Unconditional beacon in static build: " + route);
 }
 assert.match(read("privacy-policy/index.html"), /Cloudflare Web Analytics/);
+assert.match(read("privacy-policy/index.html"), /HubSpot/);
+for (const file of htmlFiles) {
+  const html = readFileSync(file, "utf8");
+  assert.doesNotMatch(html, /connect\.facebook\.net|facebook\.com\/tr\b|2110078442878718|\bfbq\s*\(/i, "Advertising pixel found: "+file);
+  if (html.includes("data-consent-compact")) {
+    const compact = html.match(/<p class="compact-copy"[^>]*>([\s\S]*?)<\/p>/)?.[1];
+    assert.ok(compact, "Missing generic privacy notice");
+    assert.doesNotMatch(compact, /Cloudflare|HubSpot|Meta Pixel/i);
+  }
+}
+function checkBuiltJs(dir) {
+  for (const entry of readdirSync(dir, {withFileTypes:true})) {
+    const path = join(dir,entry.name);
+    if (entry.isDirectory()) checkBuiltJs(path);
+    else if (/\.(?:m?js)$/.test(entry.name)) assert.doesNotMatch(readFileSync(path,"utf8"), /connect\.facebook\.net|facebook\.com\/tr\b|2110078442878718|\bfbq\s*\(/i, "Advertising SDK in built JS: "+path);
+  }
+}
+checkBuiltJs(output);
+console.log("Website-wide advertising pixel removal checks passed.");
 console.log("Cloudflare consent smoke tests passed (fresh, legacy, independent choices, rejection, repeat grant, revocation, cross-tab, preview host).");
 
 

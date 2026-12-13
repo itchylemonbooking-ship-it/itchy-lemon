@@ -1,6 +1,6 @@
 ---
 import { latestRelease, previousReleases } from "../data/originalReleases";
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
 ---
 <!doctype html>
@@ -38,7 +38,7 @@ import HubSpotTracking from "../components/HubSpotTracking.astro";
 <nav aria-label="Explore Itchy Lemon"><a class="secondary" href="/discography">Explore full discography ↗</a><a class="secondary" href="/booking">Booking &amp; enquiries ↗</a></nav>
 <footer><a href="/">Itchy Lemon</a><a href="/privacy-policy">Privacy Policy</a></footer>
 </main>
-<MetaPixel />
+<PrivacyConsent />
 <HubSpotTracking />
 <script is:inline>
 document.addEventListener("click", function(event) {

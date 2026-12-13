@@ -2,7 +2,7 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import GlobalMixcloudPlayer from "../components/GlobalMixcloudPlayer.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 import archive from "../data/mediaArchive.json";
 
 const { hero, galleries, videos } = archive;
@@ -630,7 +630,7 @@ const assetRoot = "/media/archive/";
       </div>
     </dialog>
 
-    <MetaPixel />
+    <PrivacyConsent />
     <GlobalMixcloudPlayer />
     <HubSpotTracking />
 

@@ -1,6 +1,6 @@
 ---
 import { originalReleases } from "../data/originalReleases";
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
 const selected = new Set(["inmyveins","wideopen","blasted","amsterdam"]);
 const releases = originalReleases.filter(release => selected.has(release.slug));
@@ -43,7 +43,7 @@ const packUrl: string = "https://itchy-lemon-promo-audio.itchylemon-booking.work
 <footer><a href="/music/">Music</a><a href="/bio/">Artist profile</a><a href="/privacy-policy/">Privacy Policy</a></footer>
 </main>
 <dialog class="cover-dialog" aria-label="Release artwork"><button type="button" class="cover-close" aria-label="Close artwork">×</button><img class="cover-full" alt="" /></dialog>
-<MetaPixel />
+<PrivacyConsent />
 <HubSpotTracking />
 <script>
 const coverDialog = document.querySelector<HTMLDialogElement>(".cover-dialog")!;
