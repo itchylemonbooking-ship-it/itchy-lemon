@@ -376,3 +376,6 @@ if (process.env.GITHUB_HEAD_REF?.startsWith("preview/dj-promo-website-metrics-")
   assert.equal(rejected.status,403);
   console.log("DJ PROMO live metrics endpoint QA passed (4 isolated QA events, rejected foreign origin).");
 }
+
+// Check the DJ PROMO audio/download Worker using mocked R2.
+await import('./check-promo-downloads.mjs');
