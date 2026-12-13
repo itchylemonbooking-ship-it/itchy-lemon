@@ -4,7 +4,7 @@ import { latestRelease, previousReleases } from "../data/originalReleases";
 import { radioSupport } from "../data/radioSupport";
 import GlobalMixcloudPlayer from "../components/GlobalMixcloudPlayer.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 ---
 
 <!doctype html>
@@ -870,7 +870,7 @@ import MetaPixel from "../components/MetaPixel.astro";
       </div>
     </dialog>
 
-    <MetaPixel />
+    <PrivacyConsent />
     <GlobalMixcloudPlayer />
     <HubSpotTracking />
 
@@ -921,84 +921,14 @@ import MetaPixel from "../components/MetaPixel.astro";
         }
       };
 
-      const hasMetaConsent = () => {
-        try {
-          return localStorage.getItem("itchyLemonTrackingConsentV2") === "granted";
-        } catch {
-          return false;
-        }
-      };
-
-      let epkIntentTracked = false;
-      let epkLeadTracked = false;
-      let epkDownloadTracked = false;
-
-      const trackEpkIntent = (trigger) => {
-        if (
-          epkIntentTracked ||
-          !hasMetaConsent() || typeof window.fbq !== "function"
-        ) {
-          return;
-        }
-
-        const triggerLabel =
-          trigger?.textContent?.trim().replace(/\s+/g, " ") ||
-          "Download EPK";
-
-        window.fbq("trackCustom", "EPKIntent", {
-          source_page: "press-kit",
-          trigger_label: triggerLabel,
-          form_id: epkFormId,
-        });
-
-        epkIntentTracked = true;
-      };
-
-      const trackEpkLead = () => {
-        if (
-          epkLeadTracked ||
-          !hasMetaConsent() || typeof window.fbq !== "function"
-        ) {
-          return;
-        }
-
-        window.fbq("track", "Lead", {
-          content_name: "EPK Request",
-          content_category: "Press Kit",
-          source_page: "press-kit",
-          form_id: epkFormId,
-        });
-
-        epkLeadTracked = true;
-      };
-
-      const trackEpkDownload = () => {
-        if (
-          epkDownloadTracked ||
-          !hasMetaConsent() || typeof window.fbq !== "function"
-        ) {
-          return;
-        }
-
-        window.fbq("trackCustom", "EPKDownload", {
-          content_name: "Itchy Lemon EPK 2026",
-          source_page: "press-kit",
-          file_name: "Itchy_Lemon_EPK_2026.pdf",
-        });
-
-        epkDownloadTracked = true;
-      };
-
       const handleSuccessfulEpkSubmission = () => {
         epkDownloadConfirmation?.classList.add("is-visible");
-        trackEpkLead();
       };
 
-      const openEpkModal = (trigger) => {
+      const openEpkModal = () => {
         epkModal.showModal();
         document.body.style.overflow = "hidden";
 
-        trackEpkIntent(trigger);
       };
 
       const closeEpkModal = () => epkModal.close();
@@ -1009,7 +939,7 @@ import MetaPixel from "../components/MetaPixel.astro";
       epkModalTriggers.forEach((trigger) => {
         trigger.addEventListener("click", (event) => {
           event.preventDefault();
-          openEpkModal(trigger);
+          openEpkModal();
         });
       });
 
@@ -1066,8 +996,6 @@ import MetaPixel from "../components/MetaPixel.astro";
         const downloadName =
           epkDownloadButton.getAttribute("download") ||
           "Itchy_Lemon_EPK_2026.pdf";
-
-        trackEpkDownload();
 
         setTimeout(() => {
           if (downloadUrl) {

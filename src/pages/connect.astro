@@ -1,5 +1,5 @@
 ---
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 
 const pageTitle = "Connect | Itchy Lemon — Electronic Music Artist";
 const pageDescription =
@@ -123,7 +123,7 @@ const links = [
       </section>
     </main>
 
-    <MetaPixel />
+    <PrivacyConsent />
 
     <script>
       const campaignParams = new URLSearchParams();
@@ -191,9 +191,6 @@ const links = [
           ]);
         }
 
-        if (typeof window.fbq === "function") {
-          window.fbq("trackCustom", "ConnectClick", eventParams);
-        }
       };
 
       const setupClickTracking = () => {

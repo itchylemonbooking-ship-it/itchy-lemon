@@ -2,7 +2,7 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import GlobalMixcloudPlayer from "../components/GlobalMixcloudPlayer.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
-import MetaPixel from "../components/MetaPixel.astro";
+import PrivacyConsent from "../components/PrivacyConsent.astro";
 const rehearsal = import.meta.env.DEV || Boolean(process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== "main");
 ---
 
@@ -421,15 +421,13 @@ const rehearsal = import.meta.env.DEV || Boolean(process.env.CF_PAGES_BRANCH && 
       </div>
     </dialog>
 
-    { !rehearsal && <> <MetaPixel />
+    { !rehearsal && <> <PrivacyConsent />
     <GlobalMixcloudPlayer />
     <HubSpotTracking />
 
     <script src="https://js-eu1.hsforms.net/forms/embed/148590426.js" defer></script></> }
 
     <script>
-      const bookingFormId = "06399ad4-ccd6-4cfa-a1a0-9b7eb2d587a2";
-
       const bookingModal = document.querySelector("[data-booking-modal]");
       const bookingModalTriggers = document.querySelectorAll(
         "[data-open-booking-modal]"
@@ -437,78 +435,6 @@ const rehearsal = import.meta.env.DEV || Boolean(process.env.CF_PAGES_BRANCH && 
       const bookingModalClose = document.querySelector(
         "[data-close-booking-modal]"
       );
-
-      // Only accept legacy HubSpot callbacks from trusted origins.
-      const isTrustedHubSpotOrigin = (origin) => {
-        if (origin === window.location.origin) {
-          return true;
-        }
-
-        try {
-          const url = new URL(origin);
-          const trustedDomains = [
-            "hsforms.com",
-            "hsforms.net",
-            "hubspot.com",
-            "hs-sites.com",
-          ];
-
-          return (
-            url.protocol === "https:" &&
-            trustedDomains.some(
-              (domain) =>
-                url.hostname === domain ||
-                url.hostname.endsWith(`.${domain}`)
-            )
-          );
-        } catch {
-          return false;
-        }
-      };
-
-      const hasMetaConsent = () => {
-        try {
-          return localStorage.getItem("itchyLemonTrackingConsentV2") === "granted";
-        } catch {
-          return false;
-        }
-      };
-
-      let bookingLeadTracked = false;
-
-      const trackBookingIntent = (trigger) => {
-        if (!hasMetaConsent() || typeof window.fbq !== "function") {
-          return;
-        }
-
-        const triggerLabel =
-          trigger?.textContent?.trim().replace(/\s+/g, " ") ||
-          "Booking Request";
-
-        window.fbq("trackCustom", "BookingIntent", {
-          source_page: "booking",
-          trigger_label: triggerLabel,
-          form_id: bookingFormId,
-        });
-      };
-
-      const trackBookingLead = () => {
-        if (
-          bookingLeadTracked ||
-          !hasMetaConsent() || typeof window.fbq !== "function"
-        ) {
-          return;
-        }
-
-        window.fbq("track", "Lead", {
-          content_name: "Booking Request",
-          content_category: "Booking",
-          source_page: "booking",
-          form_id: bookingFormId,
-        });
-
-        bookingLeadTracked = true;
-      };
 
       const testForm = document.querySelector("[data-rehearsal]");
       const receipt = document.querySelector("[data-receipt]");
@@ -518,10 +444,9 @@ const rehearsal = import.meta.env.DEV || Boolean(process.env.CF_PAGES_BRANCH && 
         receipt.hidden = false;
         receipt.focus();
       });
-      const openBookingModal = (trigger) => {
+      const openBookingModal = () => {
         bookingModal.showModal();
         document.body.style.overflow = "hidden";
-        trackBookingIntent(trigger);
       };
       const closeBookingModal = () => bookingModal.close();
       bookingModal.addEventListener("close", () => {
@@ -535,7 +460,7 @@ const rehearsal = import.meta.env.DEV || Boolean(process.env.CF_PAGES_BRANCH && 
       bookingModalTriggers.forEach((trigger) => {
         trigger.addEventListener("click", (event) => {
           event.preventDefault();
-          openBookingModal(trigger);
+          openBookingModal();
         });
       });
 
@@ -547,51 +472,6 @@ const rehearsal = import.meta.env.DEV || Boolean(process.env.CF_PAGES_BRANCH && 
         }
       });
 
-      /*
-       * Current HubSpot forms:
-       * fires only after a successful form submission.
-       */
-      window.addEventListener(
-        "hs-form-event:on-submission:success",
-        (event) => {
-          const submittedFormId = event.detail?.formId || "";
-
-          if (submittedFormId !== bookingFormId) {
-            return;
-          }
-
-          trackBookingLead();
-        }
-      );
-
-      /*
-       * Legacy HubSpot forms fallback.
-       * bookingLeadTracked prevents duplicate Meta Lead events.
-       */
-      window.addEventListener("message", (event) => {
-        if (!isTrustedHubSpotOrigin(event.origin)) {
-          return;
-        }
-
-        if (
-          !event.data ||
-          event.data.type !== "hsFormCallback" ||
-          event.data.eventName !== "onFormSubmitted"
-        ) {
-          return;
-        }
-
-        const submittedFormId =
-          event.data.id ||
-          event.data.formId ||
-          "";
-
-        if (submittedFormId !== bookingFormId) {
-          return;
-        }
-
-        trackBookingLead();
-      });
     </script>
   </body>
 </html>
