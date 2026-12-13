@@ -276,11 +276,12 @@ assert.match(read("privacy-policy/index.html"), /Cloudflare Web Analytics/);
 console.log("Cloudflare consent smoke tests passed (fresh, legacy, independent choices, rejection, repeat grant, revocation, cross-tab, preview host).");
 
 
-// Exercise the exact built DJ PROMO metrics script without sending real data.
+// Exercise the exact compiled DJ PROMO metrics script with no network.
 const promoHtml = read("promo/index.html");
-const promoScript = [...promoHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].find(match => match[1].includes("PromoTrackPlay") && match[1].includes("PromoPackClick"))?.[1];
+const promoScript = [...promoHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].find(match => match[1].includes("DJ PROMO website metrics"))?.[1];
 assert.ok(promoScript, "Missing DJ PROMO metrics script");
-function promoHarness({ consent = null, hostname = "itchylemon.com", search = "?utm_content=dj", sdk = true, storageFails = false } = {}) {
+assert.doesNotMatch(promoScript, /fbq|itchyLemonTrackingConsentV2/);
+function promoHarness({ consent = null, hostname = "itchylemon.com", search = "?utm_source=gmail&utm_medium=email&utm_campaign=dj_promo_pilot&utm_content=dj", sdk = true, storageFails = false } = {}) {
   const calls = [];
   let choice = consent;
   const makeNode = (fields = {}) => ({ ...fields, handlers: {}, addEventListener(name, fn) { this.handlers[name] = fn; } });
@@ -289,32 +290,51 @@ function promoHarness({ consent = null, hostname = "itchylemon.com", search = "?
   const other = makeNode({ currentSrc: base + "unknown/listen" });
   const link = makeNode({ href: base + "blasted/download" });
   const pack = makeNode({ href: base + "pack" });
-  const document = { querySelectorAll(selector) { return selector === "article audio" ? [audio, other] : selector === ".downloads a[download]" ? [link] : []; }, querySelector(selector) { return selector === "a.packbutton[download]" ? pack : null; } };
-  runInNewContext(promoScript, { document, window: sdk ? { fbq(...args) { calls.push(args); } } : {}, location: { hostname, search }, localStorage: { getItem() { if (storageFails) throw new Error("storage unavailable"); return choice; } }, URL, URLSearchParams });
-  return { calls, setConsent(value) { choice = value; }, play() { audio.handlers.playing(); }, invalidPlay() { other.handlers.playing(); }, download(trusted = true) { link.handlers.click({ isTrusted: trusted }); }, pack(trusted = true) { pack.handlers.click({ isTrusted: trusted }); } };
+  const document = makeNode({ querySelectorAll(selector) { return selector === "article audio" ? [audio, other] : selector === ".downloads a[download]" ? [link] : []; }, querySelector(selector) { return selector === "a.packbutton[download]" ? pack : null; } });
+  const window = makeNode();
+  runInNewContext(promoScript, { document, window, fetch: sdk ? (url, opts) => { calls.push([url,opts]); return Promise.resolve({ok:true}); } : undefined, location: { hostname, search }, localStorage: { getItem(key) { assert.equal(key,"itchyLemonCloudflareAnalyticsConsentV1"); if (storageFails) throw new Error("storage unavailable"); return choice; } }, URL, URLSearchParams });
+  return { calls, setConsent(value) { choice = value; }, visit() { document.handlers.click(); }, play() { audio.handlers.playing(); }, invalidPlay() { other.handlers.playing(); }, download(trusted = true) { link.handlers.click({ isTrusted: trusted }); }, pack(trusted = true) { pack.handlers.click({ isTrusted: trusted }); } };
 }
 const promoFresh = promoHarness();
-promoFresh.play(); promoFresh.download(); promoFresh.pack();
+promoFresh.visit(); promoFresh.play(); promoFresh.download(); promoFresh.pack();
 assert.equal(promoFresh.calls.length, 0, "Promo event without consent");
 promoFresh.setConsent("granted");
-promoFresh.play(); promoFresh.play(); promoFresh.invalidPlay(); promoFresh.download(false); promoFresh.pack(false);
-assert.equal(promoFresh.calls.length, 1, "Consent, duplicate play or untrusted action handling");
+promoFresh.visit(); promoFresh.visit(); promoFresh.play(); promoFresh.play(); promoFresh.invalidPlay(); promoFresh.download(false); promoFresh.pack(false);
+assert.equal(promoFresh.calls.length, 2, "Consent, duplicate play or untrusted action handling");
 promoFresh.download(); promoFresh.pack();
-assert.equal(promoFresh.calls.length, 3);
-assert.equal(promoFresh.calls[0][1], "PromoTrackPlay");
-assert.equal(promoFresh.calls[0][2].track_slug, "blasted");
-assert.equal(promoFresh.calls[1][1], "PromoDownloadClick");
-assert.equal(promoFresh.calls[2][1], "PromoPackClick");
-assert.equal(promoFresh.calls[0][2].audience, "dj");
+assert.equal(promoFresh.calls.length, 4);
+assert.ok(promoFresh.calls[0][0].endsWith("/visit/none/gmail/dj"));
+assert.ok(promoFresh.calls[1][0].endsWith("/play/blasted/gmail/dj"));
+assert.ok(promoFresh.calls[2][0].endsWith("/download_click/blasted/gmail/dj"));
+assert.ok(promoFresh.calls[3][0].endsWith("/pack_click/none/gmail/dj"));
+assert.equal(promoFresh.calls[0][1].credentials,"omit");
+assert.equal(promoFresh.calls[0][1].method,"POST");
 promoFresh.setConsent("denied");
 promoFresh.download(); promoFresh.pack();
-assert.equal(promoFresh.calls.length, 3, "Promo event after revocation");
+assert.equal(promoFresh.calls.length, 4, "Promo event after revocation");
 for (const opts of [{ consent: "denied" }, { consent: "granted", hostname: "preview.itchy-lemon.pages.dev" }, { consent: "granted", sdk: false }, { consent: "granted", storageFails: true }]) {
-  const h = promoHarness(opts); h.play(); h.download(); h.pack();
+  const h = promoHarness(opts); h.visit(); h.play(); h.download(); h.pack();
   assert.equal(h.calls.length, 0, "Promo tracking must fail closed");
 }
-const agencyPromo = promoHarness({ consent: "granted", search: "?utm_content=agency" }); agencyPromo.play();
-assert.equal(agencyPromo.calls[0][2].audience, "agency");
-const unknownPromo = promoHarness({ consent: "granted", search: "?utm_content=unexpected" }); unknownPromo.play();
-assert.equal(unknownPromo.calls[0][2].audience, "other");
-console.log("DJ PROMO metrics smoke tests passed (consent, revocation, deduplication, trusted clicks, unknown slugs, group whitelist, preview, SDK/storage failures).");
+const agencyPromo = promoHarness({ consent: "granted", search: "?utm_source=gmail&utm_medium=email&utm_campaign=dj_promo_pilot&utm_content=agency" }); agencyPromo.play();
+assert.ok(agencyPromo.calls[1][0].endsWith("/play/blasted/gmail/agency"));
+const unknownPromo = promoHarness({ consent: "granted", search: "?utm_content=agency" }); unknownPromo.play();
+assert.ok(unknownPromo.calls[1][0].endsWith("/play/blasted/other/other"));
+console.log("DJ PROMO website metrics smoke tests passed (independent consent, revocation, deduplication, trusted clicks, attribution, preview, SDK/storage failures).");
+
+const { default: metricsWorker } = await import("../workers/promo-metrics.mjs");
+const writes = [];
+const env = { METRICS: { prepare(sql) { assert.match(sql,/ON CONFLICT/); return { bind(...args) { return { async run() { writes.push(args); } }; } }; } } };
+const req = (path, method = "POST", origin = "https://itchylemon.com") => new Request("https://metrics.example/event/" + path,{method,headers:{Origin:origin}});
+for (const path of ["visit/none/gmail/dj","play/amsterdam/gmail/agency","download_click/blasted/other/other","pack_click/none/gmail/dj","visit/none/qa/other"]) {
+  const res = await metricsWorker.fetch(req(path),env);
+  assert.equal(res.status,204); assert.equal(res.headers.get("Access-Control-Allow-Origin"),"https://itchylemon.com");
+}
+assert.equal(writes.length,5);
+assert.deepEqual(writes[1].slice(1),["play","amsterdam","gmail","agency"]);
+for (const path of ["visit/amsterdam/gmail/dj","play/none/gmail/dj","play/unknown/gmail/dj","pack_click/none/other/dj","play/blasted/bad/dj","visit/none/gmail/dj?x=1"]) assert.equal((await metricsWorker.fetch(req(path),env)).status,400);
+assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj","GET"),env)).status,405);
+assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj","POST","https://evil.example"),env)).status,403);
+assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj"),{})).status,503);
+assert.equal(writes.length,5);
+console.log("DJ PROMO aggregate endpoint smoke tests passed.");
