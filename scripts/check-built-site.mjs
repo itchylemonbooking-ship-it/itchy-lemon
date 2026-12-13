@@ -338,3 +338,16 @@ assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj","POST","https:
 assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj"),{})).status,503);
 assert.equal(writes.length,5);
 console.log("DJ PROMO aggregate endpoint smoke tests passed.");
+
+// Live integration check restricted to dedicated promo metrics PRs. QA is never counted in reports.
+if (process.env.GITHUB_HEAD_REF?.startsWith("preview/dj-promo-website-metrics-")) {
+  const endpoint = "https://itchy-lemon-promo-metrics.itchylemon-booking.workers.dev/event/";
+  for (const path of ["visit/none/qa/other","play/blasted/qa/other","download_click/blasted/qa/other","pack_click/none/qa/other"]) {
+    const res = await fetch(endpoint + path, { method:"POST", headers:{Origin:"https://itchylemon.com"}, signal:AbortSignal.timeout(10000) });
+    assert.equal(res.status,204,"Live metrics QA failed: "+path);
+    assert.equal(res.headers.get("Access-Control-Allow-Origin"),"https://itchylemon.com");
+  }
+  const rejected = await fetch(endpoint+"visit/none/qa/other",{method:"POST",headers:{Origin:"https://invalid.example"},signal:AbortSignal.timeout(10000)});
+  assert.equal(rejected.status,403);
+  console.log("DJ PROMO live metrics endpoint QA passed (4 isolated QA events, rejected foreign origin).");
+}
