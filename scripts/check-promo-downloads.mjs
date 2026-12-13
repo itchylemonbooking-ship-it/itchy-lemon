@@ -66,32 +66,35 @@ assert.equal((await request("anything/wav")).status,404);
 console.log("DJ PROMO download ZIP smoke tests passed: each track plus one PDF, pack plus one PDF, CRC, bytes, missing PDF, HEAD, range and cover.");
 
 
-/* One-time production verification; this branch is not merged. */
+
+/* Targeted live QA after pack and AMSTERDAM already passed; diagnose BLASTED transfer. */
 const {createHash}=await import("node:crypto");
 const production="https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev/promo/";
 const sizes=[15886755,13598036,17450866,18946963];
 const md5s=["dd0f03d8e0b1577f5fde519067c5cb53","ce400ebf200d587b9d59044124243946","513b09a5b57520adda39f16b359d2ab1","00a92f668d6d9694fba99decae0a0142"];
 const digest=(bytes,algorithm)=>createHash(algorithm).update(bytes).digest("hex");
-for(const [path,expected] of [["pack",names],...Object.keys(tracks).map((slug,i)=>[slug+"/download",[names[i]]])]){
-  const res=await fetch(production+path,{signal:AbortSignal.timeout(60000)});
-  assert.equal(res.status,200);
-  assert.match(res.headers.get("content-type"),/^application\/zip/i);
-  assert.match(res.headers.get("content-disposition"),/\.zip"/);
-  const bytes=new Uint8Array(await res.arrayBuffer());
-  const entries=unpack(bytes);
-  assert.deepEqual([...entries.keys()],[...expected,pdfName]);
-  for(const name of expected){
-    const idx=names.indexOf(name),data=entries.get(name);
-    assert.equal(data.length,sizes[idx]);
-    assert.equal(digest(data,"md5"),md5s[idx]);
-  }
-  assert.equal(digest(entries.get(pdfName),"sha256"),"f850aeda85567dc8047825615f079bb2f7f68c74f4d4c59ce181b3a24b2b748c");
-  console.log("LIVE ZIP VERIFIED",path,entries.size+" entries",bytes.length+" bytes","PDF SHA-256 matched; original MP3 MD5 matched");
+let failed=false;
+for(const slug of ["blasted","inmyveins","wideopen"]){
+  const idx=Object.keys(tracks).indexOf(slug),name=names[idx];
+  try {
+    const res=await fetch(production+slug+"/download?qa=20261213",{signal:AbortSignal.timeout(60000),headers:{"Cache-Control":"no-cache"}});
+    assert.equal(res.status,200);assert.match(res.headers.get("content-type"),/^application\/zip/i);
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    const dv=new DataView(bytes.buffer);
+    const expectedSize=sizes[idx]+80280+22+2*(30+16+46)+2*(enc.encode(name).length+enc.encode(pdfName).length);
+    console.log("LIVE ZIP DIAGNOSTIC",slug,"actual",bytes.length,"expected",expectedSize,"header",res.headers.get("content-length"),"EOCD",bytes.length>=22?dv.getUint32(bytes.length-22,true).toString(16):"short");
+    assert.equal(bytes.length,expectedSize);
+    const entries=unpack(bytes);
+    assert.deepEqual([...entries.keys()],[name,pdfName]);
+    assert.equal(entries.get(name).length,sizes[idx]);
+    assert.equal(digest(entries.get(name),"md5"),md5s[idx]);
+    assert.equal(digest(entries.get(pdfName),"sha256"),"f850aeda85567dc8047825615f079bb2f7f68c74f4d4c59ce181b3a24b2b748c");
+    console.log("LIVE ZIP VERIFIED",slug,entries.size+" entries",bytes.length+" bytes","PDF SHA-256 matched; original MP3 MD5 matched");
+  } catch(e) {failed=true;console.error("LIVE ZIP FAILED",slug,e.message);}
 }
 const liveRange=await fetch(production+"amsterdam/listen",{headers:{Range:"bytes=0-63"},signal:AbortSignal.timeout(15000)});
-assert.equal(liveRange.status,206);
-assert.equal((await liveRange.arrayBuffer()).byteLength,64);
+assert.equal(liveRange.status,206);assert.equal((await liveRange.arrayBuffer()).byteLength,64);
 const liveCover=await fetch(production+"amsterdam/cover",{method:"HEAD",signal:AbortSignal.timeout(15000)});
-assert.equal(liveCover.status,200);
-assert.match(liveCover.headers.get("content-type"),/^image\/jpeg/i);
+assert.equal(liveCover.status,200);assert.match(liveCover.headers.get("content-type"),/^image\/jpeg/i);
 console.log("LIVE AUDIO RANGE AND COVER VERIFIED");
+assert.equal(failed,false);
