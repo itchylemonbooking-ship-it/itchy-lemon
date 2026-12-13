@@ -73,42 +73,55 @@ players.forEach(player => player.addEventListener("play", () => players.forEach(
 </script>
 <script is:inline>
 (() => {
-  // DJ PROMO campaign metrics. No recipient identifiers.
+  // DJ PROMO website metrics. Independent of Meta and recipient identifiers.
+  const endpoint = "https://itchy-lemon-promo-metrics.itchylemon-booking.workers.dev/event/";
   const validSlugs = new Set(["inmyveins", "wideopen", "blasted", "amsterdam"]);
-  const group = new URLSearchParams(location.search).get("utm_content");
-  const audience = group === "dj" || group === "agency" ? group : "other";
-  const send = (name, slug) => {
+  const params = new URLSearchParams(location.search);
+  const channel = params.get("utm_source") === "gmail" && params.get("utm_medium") === "email" && params.get("utm_campaign") === "dj_promo_pilot" ? "gmail" : "other";
+  const group = params.get("utm_content");
+  const audience = channel === "gmail" && (group === "dj" || group === "agency") ? group : "other";
+  const send = (event, slug = "none") => {
     try {
       if (!["itchylemon.com", "www.itchylemon.com"].includes(location.hostname)) return false;
-      if (localStorage.getItem("itchyLemonTrackingConsentV2") !== "granted") return false;
-      if (typeof window.fbq !== "function") return false;
-      window.fbq("trackCustom", name, { source_page: "promo", audience, ...(slug ? { track_slug: slug } : {}) });
+      if (localStorage.getItem("itchyLemonCloudflareAnalyticsConsentV1") !== "granted") return false;
+      if (typeof fetch !== "function") return false;
+      fetch(endpoint + [event, slug, channel, audience].join("/"), {
+        method: "POST", mode: "cors", credentials: "omit", keepalive: true, referrerPolicy: "no-referrer"
+      }).catch(() => {});
       return true;
     } catch { return false; }
   };
   const slugFrom = (url, action) => {
     try {
-      const match = new URL(url).pathname.match(/^\/promo\/([a-z]+)\/([a-z]+)$/);
+      const parsed = new URL(url);
+      if (parsed.origin !== "https://itchy-lemon-promo-audio.itchylemon-booking.workers.dev") return undefined;
+      const match = parsed.pathname.match(/^\/promo\/([a-z]+)\/([a-z]+)$/);
       return match && match[2] === action && validSlugs.has(match[1]) ? match[1] : undefined;
     } catch { return undefined; }
   };
+  let visited = false;
+  const visit = () => { if (!visited && send("visit")) visited = true; };
+  visit();
+  document.addEventListener("click", visit);
+  window.addEventListener("storage", visit);
+  window.addEventListener("pageshow", visit);
   const played = new Set();
   document.querySelectorAll("article audio").forEach(audio => {
     audio.addEventListener("playing", () => {
       const slug = slugFrom(audio.currentSrc || audio.src, "listen");
       if (!slug || played.has(slug)) return;
-      if (send("PromoTrackPlay", slug)) played.add(slug);
+      if (send("play", slug)) played.add(slug);
     });
   });
   document.querySelectorAll(".downloads a[download]").forEach(link => {
     link.addEventListener("click", event => {
       if (!event.isTrusted) return;
       const slug = slugFrom(link.href, "download");
-      if (slug) send("PromoDownloadClick", slug);
+      if (slug) send("download_click", slug);
     });
   });
   document.querySelector("a.packbutton[download]")?.addEventListener("click", event => {
-    if (event.isTrusted) send("PromoPackClick");
+    if (event.isTrusted) send("pack_click");
   });
 })();
 </script>
