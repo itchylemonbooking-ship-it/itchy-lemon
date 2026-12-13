@@ -337,6 +337,11 @@ assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj","GET"),env)).s
 assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj","POST","https://evil.example"),env)).status,403);
 assert.equal((await metricsWorker.fetch(req("visit/none/gmail/dj"),{})).status,503);
 assert.equal(writes.length,5);
+const emptyStream = new Request("https://metrics.example/event/visit/none/qa/other",{method:"POST",headers:{Origin:"https://itchylemon.com","Content-Length":"0"},body:""});
+assert.equal((await metricsWorker.fetch(emptyStream,env)).status,204);
+const nonemptyBody = new Request("https://metrics.example/event/visit/none/qa/other",{method:"POST",headers:{Origin:"https://itchylemon.com","Content-Length":"1"},body:"x"});
+assert.equal((await metricsWorker.fetch(nonemptyBody,env)).status,400);
+assert.equal(writes.length,6);
 console.log("DJ PROMO aggregate endpoint smoke tests passed.");
 
 // Live integration check restricted to dedicated promo metrics PRs. QA is never counted in reports.
