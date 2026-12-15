@@ -576,6 +576,7 @@ body {background:#101010;color:#fff}
           <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
           <form method="post" action="https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/checkout" id="sandbox-cart-form">
             <div data-cart-fields></div>
+            <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
             <button type="submit" class="sandbox-checkout" disabled>TEST CHECKOUT</button>
           </form>
           <p data-cart-status role="status">Checkout sandbox is not connected yet. No real payments.</p>
@@ -697,7 +698,36 @@ document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>b.add
  if(cart.has(sku))cart.delete(sku);else cart.set(sku,{title:b.dataset.cartTitle||"",format:b.dataset.cartFormat||"",cents});
  renderCart();if(cartStatus)cartStatus.textContent=checkoutReady?"Test checkout ready. No real payments.":"Cart updated. Test checkout is not connected yet.";
 }));
-cartForm?.addEventListener("submit",e=>{if(!checkoutReady||!cart.size)e.preventDefault();else if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}});
+const checkoutAttemptField=document.querySelector<HTMLInputElement>("#sandbox-attempt-id");
+const checkoutAttemptStorage="itchylemon-store-sandbox-attempt-v1";
+type StoreAttempt={cart:string;id:string;created:number};
+let cachedAttempt:StoreAttempt|null=null;
+try{
+ if(new URLSearchParams(location.search).get("order")==="complete"){
+  sessionStorage.removeItem(checkoutAttemptStorage);
+  history.replaceState(null,"",location.pathname);
+ }else{
+  const raw=sessionStorage.getItem(checkoutAttemptStorage);
+  if(raw)cachedAttempt=JSON.parse(raw);
+ }
+}catch{/* session storage can be disabled; memory fallback remains available */}
+function attemptForCart(){
+ const signature=[...cart.keys()].sort().join(",");
+ const now=Date.now();
+ if(cachedAttempt?.cart===signature&&/^[a-f0-9]{64}$/.test(cachedAttempt.id)&&Number.isSafeInteger(cachedAttempt.created)&&cachedAttempt.created<=now&&now-cachedAttempt.created<86400000)return cachedAttempt.id;
+ const id=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
+ cachedAttempt={cart:signature,id,created:now};
+ try{sessionStorage.setItem(checkoutAttemptStorage,JSON.stringify(cachedAttempt))}catch{}
+ return id;
+}
+let checkoutSubmitting=false;
+cartForm?.addEventListener("submit",e=>{
+ if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField){e.preventDefault();return}
+ try{checkoutAttemptField.value=attemptForCart()}catch{e.preventDefault();if(cartStatus)cartStatus.textContent="Unable to initialize secure checkout. Please refresh.";return}
+ checkoutSubmitting=true;
+ if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}
+});
+window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent="TEST CHECKOUT";renderCart()});
 renderCart();
 fetch("https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus&&checkoutReady)cartStatus.textContent="Test checkout ready. No real payments.";renderCart()}).catch(()=>{});
 
