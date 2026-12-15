@@ -1,6 +1,7 @@
 ---
 import SiteHeader from "../components/SiteHeader.astro";
 import MetaPixel from "../components/MetaPixel.astro";
+import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
 
 import { originalReleases } from "../data/originalReleases";
 type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
@@ -19,6 +20,11 @@ const previewBase = "https://itchy-lemon-store-preview.itchylemon-booking.worker
 const previewStarts: Record<string,number> = {amsterdam:150.25632653061226,blasted:120.73795918367347,inmyveins:166.6873469387755,wideopen:183.58857142857144};
 const previewDuration = 89.99183673469388;
 const paymentsEnabled = false;
+// Release gate: fill only with the approved immutable terms version and URL.
+// Empty version keeps the production checkout and consent component unmounted.
+const liveTermsVersion = "";
+const liveTermsUrl = "/store/terms/";
+const liveConfigured = /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
 const makeProduct = (p: typeof defaults[number]): Product => ({ ...p, available: false, files: [], contents: [], rightsValidated: false, license: "", licenseValidated: false, checkout: "", checkoutValidated: false });
 const tracks = originalReleases.map(release => ({
   ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
@@ -574,9 +580,10 @@ body {background:#101010;color:#fff}
           <p data-cart-empty>Your cart is empty.</p>
           <ul data-cart-items></ul>
           <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
-          <form method="post" action="https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/checkout" id="sandbox-cart-form">
+          <form method="post" action="https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"}>
             <div data-cart-fields></div>
             <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
+            {liveConfigured && <div data-live-consent-wrapper hidden><StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} /></div>}
             <button type="submit" class="sandbox-checkout" disabled>TEST CHECKOUT</button>
           </form>
           <p data-cart-status role="status">Checkout sandbox is not connected yet. No real payments.</p>
@@ -673,7 +680,20 @@ const cartCount = document.querySelector<HTMLElement>("[data-cart-count]");
 const cartTotal = document.querySelector<HTMLElement>("[data-cart-total]");
 const cartEmpty = document.querySelector<HTMLElement>("[data-cart-empty]");
 const cartStatus = document.querySelector<HTMLElement>("[data-cart-status]");
-const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("button");
+const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("button[type=submit]");
+const officialOrigin = location.origin === "https://itchylemon.com";
+const consentWrapper = cartForm?.querySelector<HTMLElement>("[data-live-consent-wrapper]");
+const consentFieldset = consentWrapper?.querySelector<HTMLFieldSetElement>("fieldset");
+const liveCheckout = officialOrigin && cartForm?.dataset.liveConfigured === "yes" && !!consentFieldset;
+const checkoutBase = liveCheckout ? "https://checkout.itchylemon.com" : "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev";
+const checkoutLabel = officialOrigin ? "CHECKOUT" : "TEST CHECKOUT";
+const checkoutStatusMessage = (ready:boolean) => officialOrigin ? (ready ? "Secure checkout ready." : "Checkout is not available yet.") : (ready ? "Test checkout ready. No real payments." : "Checkout sandbox is not connected yet. No real payments.");
+if(cartForm && liveCheckout)cartForm.action=checkoutBase+"/checkout";
+if(consentWrapper)consentWrapper.hidden=!liveCheckout;
+if(consentFieldset)consentFieldset.disabled=!liveCheckout;
+if(checkoutButton)checkoutButton.textContent=checkoutLabel;
+if(cartStatus)cartStatus.textContent=checkoutStatusMessage(false);
+if(officialOrigin){const note=document.querySelector<HTMLElement>(".private-note");if(note)note.textContent=liveCheckout?"90-second audio previews. Secure checkout.":"Store preview. 90-second audio previews. Checkout unavailable."; }
 const cart = new Map<string,{title:string,format:string,cents:number}>();
 let checkoutReady=false;
 const renderCart=()=>{
@@ -689,17 +709,17 @@ const renderCart=()=>{
   field.type="hidden";field.name="sku";field.value=sku;cartFields.append(field);
  }
  cartCount.textContent=cart.size+" item"+(cart.size===1?"":"s");cartTotal.textContent="€"+(cents/100).toFixed(2);cartEmpty.hidden=cart.size>0;
- checkoutButton.disabled=!checkoutReady||cart.size===0;
+ checkoutButton.disabled=checkoutSubmitting||!checkoutReady||cart.size===0||!!(liveCheckout&&!cartForm?.checkValidity());
  document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>{const added=cart.has(b.dataset.cartSku||"");b.setAttribute("aria-pressed",String(added));b.setAttribute("aria-label",(added?"Remove ":"Add ")+(b.dataset.cartTitle||"")+" "+(b.dataset.cartFormat||"")+(added?" from cart":" to cart"));});
 };
 document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>b.addEventListener("click",()=>{
  const sku=b.dataset.cartSku||"",cents=Number(b.dataset.cartCents);
  if(!/^(amsterdam|blasted|inmyveins|wideopen):(mp3|wav)$/.test(sku)||!Number.isSafeInteger(cents))return;
  if(cart.has(sku))cart.delete(sku);else cart.set(sku,{title:b.dataset.cartTitle||"",format:b.dataset.cartFormat||"",cents});
- renderCart();if(cartStatus)cartStatus.textContent=checkoutReady?"Test checkout ready. No real payments.":"Cart updated. Test checkout is not connected yet.";
+ renderCart();if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);
 }));
 const checkoutAttemptField=document.querySelector<HTMLInputElement>("#sandbox-attempt-id");
-const checkoutAttemptStorage="itchylemon-store-sandbox-attempt-v1";
+const checkoutAttemptStorage=liveCheckout?"itchylemon-store-live-attempt-v1":"itchylemon-store-sandbox-attempt-v1";
 type StoreAttempt={cart:string;id:string;created:number};
 let cachedAttempt:StoreAttempt|null=null;
 try{
@@ -722,14 +742,15 @@ function attemptForCart(){
 }
 let checkoutSubmitting=false;
 cartForm?.addEventListener("submit",e=>{
- if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField){e.preventDefault();return}
+ if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField||(officialOrigin&&!liveCheckout)||(liveCheckout&&!cartForm.checkValidity())){e.preventDefault();return}
  try{checkoutAttemptField.value=attemptForCart()}catch{e.preventDefault();if(cartStatus)cartStatus.textContent="Unable to initialize secure checkout. Please refresh.";return}
  checkoutSubmitting=true;
  if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}
 });
-window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent="TEST CHECKOUT";renderCart()});
+consentFieldset?.addEventListener("change",renderCart);
+window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent=checkoutLabel;renderCart()});
 renderCart();
-fetch("https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus&&checkoutReady)cartStatus.textContent="Test checkout ready. No real payments.";renderCart()}).catch(()=>{});
+if(!officialOrigin||liveCheckout)fetch(checkoutBase+"/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);renderCart()}).catch(()=>{});
 
 const dialog = document.querySelector<HTMLDialogElement>("#store-demo");
 const summary = dialog?.querySelector("[data-demo-summary]");
