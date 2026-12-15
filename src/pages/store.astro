@@ -2,6 +2,7 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import MetaPixel from "../components/MetaPixel.astro";
 import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
+import { getApprovedStoreTerms, storeTermsUrl } from "../data/storeTerms";
 
 import { originalReleases } from "../data/originalReleases";
 type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
@@ -22,9 +23,10 @@ const previewDuration = 89.99183673469388;
 const paymentsEnabled = false;
 // Release gate: fill only with the approved immutable terms version and URL.
 // Empty version keeps the production checkout and consent component unmounted.
-const liveTermsVersion = "";
-const liveTermsUrl = "/store/terms/";
-const liveConfigured = /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
+const approvedTerms = getApprovedStoreTerms();
+const liveTermsVersion = approvedTerms?.version ?? "";
+const liveTermsUrl = storeTermsUrl;
+const liveConfigured = !!approvedTerms?.content && /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
 const makeProduct = (p: typeof defaults[number]): Product => ({ ...p, available: false, files: [], contents: [], rightsValidated: false, license: "", licenseValidated: false, checkout: "", checkoutValidated: false });
 const tracks = originalReleases.map(release => ({
   ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
