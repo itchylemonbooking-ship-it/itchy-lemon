@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail} from "./store-checkout-sandbox.mjs";
+import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect} from "./store-checkout-sandbox.mjs";
 test("catalog prices",()=>assert.equal(validateCart(["amsterdam:mp3","wideopen:wav"]).total,448));
 for(const [i,cart] of [[],["amsterdam:stem"],["amsterdam:mp3","amsterdam:mp3"],["__proto__"],["blasted:mp3:1"],null].entries())test("reject invalid cart "+i,()=>assert.throws(()=>validateCart(cart)));
 const cart=validateCart(["blasted:wav"]),owner="test-owner",session={livemode:false,mode:"payment",managed_payments:{enabled:true},status:"complete",payment_status:"paid",currency:"eur",amount_total:299,amount_subtotal:299,created:Math.floor(Date.now()/1000),metadata:{purpose:"itchy-lemon-store-test",owner,skus:"blasted:wav"}};
@@ -58,4 +58,25 @@ test("confirmation email uses order link and no Original Mix",()=>{
 test("recovery disabled by default",async()=>{
  const req=new Request("https://checkout.example/recover");
  assert.equal((await worker.fetch(req,{CHECKOUT_SANDBOX_ENABLED:"true",STRIPE_TEST_KEY:"sk_test_example",CHECKOUT_ORIGIN:"https://checkout.example"})).status,503);
+});
+
+test("checkout attempt identity is stable and bound to secret",async()=>{
+ const id="c".repeat(64), secret="d".repeat(64);
+ const one=await checkoutAttemptIdentity(id,secret);
+ assert.deepEqual(one,await checkoutAttemptIdentity(id,secret));
+ assert.notEqual(one.owner,(await checkoutAttemptIdentity("e".repeat(64),secret)).owner);
+ assert.notEqual(one.owner,(await checkoutAttemptIdentity(id,"f".repeat(64))).owner);
+ assert.equal(await checkoutAttemptIdentity("bad",secret),null);
+});
+test("checkout attempt rejects changed cart and expiry",()=>{
+ const now=1700000000, row={skus:cart.skus.join(","),total_cents:cart.total,created_at:now-1};
+ assert.equal(attemptMatches(row,cart,now),true);
+ assert.equal(attemptMatches(row,validateCart(["amsterdam:mp3"]),now),false);
+ assert.equal(attemptMatches({...row,created_at:now-86400},cart,now),false);
+});
+test("completed checkout attempt returns receipt instead of another payment",()=>{
+ const s={...session,id:"cs_test_Idempotency123"};
+ const r=checkoutRedirect(s,cart,owner,"a".repeat(64),"https://checkout.example");
+ assert.equal(r.status,303);
+ assert.equal(r.headers.get("Location"),"https://checkout.example/receipt?session_id="+s.id);
 });
