@@ -204,24 +204,48 @@ async function maybeSendOrderEmail(env,s,cart,owner){
  }
  await db.prepare("UPDATE sandbox_email_outbox SET status='sent',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
 }
+// Read-only preflight: authenticate the signed link before revealing order status.
+async function recoveryStatus(env,token){
+ const verified=await verifyRecoveryToken(token,env.STORE_RECOVERY_SECRET);
+ if(!verified)return {status:"invalid"};
+ const row=await recoveredOrder(env,token,verified.id);if(!row)return {status:"invalid"};
+ const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(verified.id));
+ let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return {status:"invalid"}}
+ if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!orderAllowsDelivery(row,s,cart,row.owner_hash,Math.floor(Date.now()/1000)))return {status:"invalid"};
+ if(typeof s.payment_intent!=="string"||!/^pi_[A-Za-z0-9]+$/.test(s.payment_intent))return {status:"invalid"};
+ const pi=await stripe(env,"payment_intents/"+encodeURIComponent(s.payment_intent)+"?expand%5B%5D=latest_charge");
+ if(pi?.id!==s.payment_intent||pi.livemode!==false||pi.currency!=="eur"||pi.amount_received!==s.amount_total)return {status:"invalid"};
+ if(pi.latest_charge?.refunded===true&&pi.latest_charge?.amount_refunded===s.amount_total)return {status:"refunded"};
+ if(!chargeAllowsDelivery(pi,s)||env.DELIVERY_SANDBOX_ENABLED!=="true")return {status:"unavailable"};
+ return {status:"ready",verified,s,cart,row};
+}
+const RECOVERY_MESSAGES={
+ invalid:["LINK UNAVAILABLE","This order link is invalid or has expired."],
+ refunded:["ORDER REFUNDED","Your order has been refunded. Downloads are no longer available."],
+ unavailable:["ORDER UNAVAILABLE","Your downloads are currently unavailable. Please contact support if you need assistance."]
+};
+function recoveryNotice(status){
+ const [title,message]=RECOVERY_MESSAGES[status]||RECOVERY_MESSAGES.unavailable;
+ return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Order status</title><body style="background:#101010;color:#f5f5f5;font:16px system-ui;padding:32px"><main style="max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919"><small style="color:#d8ff3e">ITCHY LEMON</small><h1>'+title+'</h1><p>'+message+'</p></main></body></html>',{status:403,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}});
+}
 async function handleRecovery(req,env){
  if(!recoveryEnabled(env))return response("Recovery sandbox disabled",503);
- if(req.method==="GET"){
+ const check=new URL(req.url).pathname==="/recover/check";
+ if(req.method==="GET"&&!check){
   const scriptNonce=nonce();
-  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Open order</title></head><body style="background:#101010;color:#f5f5f5;font:16px system-ui;padding:32px"><h1 style="color:#d8ff3e">ITCHY LEMON</h1><p>Open your test order, invoice and downloads.</p><form method="post" action="/recover"><input type="hidden" name="token" id="token"><button id="open" disabled>OPEN ORDER</button></form><p id="error" hidden>Recovery link missing or invalid. Open the original ACCESS YOUR ORDER link from your email (copy the link, not the browser address).</p><script nonce="'+scriptNonce+'">const token=location.hash.slice(1);if(/^cs_test_[A-Za-z0-9]+\\.[0-9]{1,12}\\.[a-f0-9]{64}$/.test(token)){document.getElementById("token").value=token;document.getElementById("open").disabled=false}else document.getElementById("error").hidden=false;document.querySelector("form").addEventListener("submit",()=>history.replaceState(null,"",location.pathname));</script></body></html>';
-  return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Open order</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}small,h1{color:#d8ff3e}button{background:#d8ff3e;color:#101010;border:0;padding:12px 20px;font-weight:bold;cursor:pointer}[hidden]{display:none!important}</style></head><body><main><small>ITCHY LEMON</small><h1 id="heading">CHECKING YOUR ORDER</h1><p id="message" role="status" aria-live="polite">Please wait while we verify your order.</p><form method="post" action="/recover" hidden id="form"><input type="hidden" name="token" id="token"><button id="open" disabled>OPEN ORDER</button></form><noscript>JavaScript is required to verify this order securely.</noscript></main><script nonce="'+scriptNonce+'">const token=location.hash.slice(1),form=document.getElementById("form"),button=document.getElementById("open"),heading=document.getElementById("heading"),message=document.getElementById("message");const messages='+JSON.stringify(RECOVERY_MESSAGES)+';function show(status){const copy=messages[status]||messages.unavailable;heading.textContent=copy[0];message.textContent=copy[1];form.hidden=true;button.disabled=true;}async function check(){form.hidden=true;button.disabled=true;if(!/^cs_test_[A-Za-z0-9]+\\.[0-9]{1,12}\\.[a-f0-9]{64}$/.test(token)){show("invalid");return;}try{const r=await fetch("/recover/check",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),cache:"no-store",credentials:"same-origin"});if(!r.ok){show("unavailable");return;}const result=await r.json();if(result.status!=="ready"){show(result.status);return;}heading.textContent="YOUR ORDER IS READY";message.textContent="Open your test order, invoice and downloads.";document.getElementById("token").value=token;form.hidden=false;button.disabled=false;}catch{show("unavailable");}}form.addEventListener("submit",()=>{button.disabled=true;history.replaceState(null,"",location.pathname)});check();window.addEventListener("pageshow",e=>{if(e.persisted)check()});</script></body></html>';
+  return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
  }
  if(req.method!=="POST"||req.headers.get("Origin")!==env.CHECKOUT_ORIGIN||!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Forbidden",403);
  const raw=await req.text();if(raw.length>1024)return response("Invalid recovery",403);
- const token=new URLSearchParams(raw).get("token"),verified=await verifyRecoveryToken(token,env.STORE_RECOVERY_SECRET);
- if(!verified)return response("Invalid or expired recovery",403);
- const row=await recoveredOrder(env,token,verified.id);if(!row)return response("Invalid or expired recovery",403);
- const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(verified.id));
- let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return response("Invalid recovery",403)}
- if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!await ensureOrder(env,s,cart,row.owner_hash))return response("Invalid or expired recovery",403);
+ const token=new URLSearchParams(raw).get("token");
+ let result;try{result=await recoveryStatus(env,token)}catch{result={status:"unavailable"}}
+ if(check)return new Response(JSON.stringify({status:result.status}),{headers:{...headers,"Content-Type":"application/json; charset=utf-8"}});
+ if(result.status!=="ready")return recoveryNotice(result.status);
+ const {verified,s,cart,row}=result;
+ if(!await ensureOrder(env,s,cart,row.owner_hash))return recoveryNotice("unavailable");
  return response("Opening order",303,{Location:"/receipt?session_id="+encodeURIComponent(s.id),"Set-Cookie":"__Host-il_recovery="+token+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+Math.max(1,verified.expires-Math.floor(Date.now()/1000))});
 }
-
 
 // Stable server-derived browser authorization for the same checkout attempt.
 async function checkoutAttemptIdentity(attempt,secret){
@@ -293,7 +317,7 @@ export default {async fetch(req,env){
   // Only an explicitly configured HTTPS sandbox origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
-  if(u.pathname==="/recover")return await handleRecovery(req,env);
+  if(u.pathname==="/recover"||u.pathname==="/recover/check")return await handleRecovery(req,env);
   if(u.pathname==="/wav-pilot")return await handleWavPilotEmail(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
    if(req.headers.get("Origin")!==env.STORE_PREVIEW_ORIGIN)return response("Forbidden",403);
