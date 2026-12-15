@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery} from "./store-checkout-sandbox.mjs";
+import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature} from "./store-checkout-sandbox.mjs";
 test("catalog prices",()=>assert.equal(validateCart(["amsterdam:mp3","wideopen:wav"]).total,448));
 for(const [i,cart] of [[],["amsterdam:stem"],["amsterdam:mp3","amsterdam:mp3"],["__proto__"],["blasted:mp3:1"],null].entries())test("reject invalid cart "+i,()=>assert.throws(()=>validateCart(cart)));
 const cart=validateCart(["blasted:wav"]),owner="test-owner",session={livemode:false,mode:"payment",managed_payments:{enabled:true},status:"complete",payment_status:"paid",currency:"eur",amount_total:299,amount_subtotal:299,created:Math.floor(Date.now()/1000),metadata:{purpose:"itchy-lemon-store-test",owner,skus:"blasted:wav"}};
@@ -25,3 +25,16 @@ for(const [i,change] of [{livemode:true},{status:"processing"},{amount_received:
 const orderNow=100000, order={mode:"test",session_id:deliverySession.id,owner_hash:owner,skus:cart.skus.join(","),total_cents:cart.total,paid_at:orderNow-60,expires_at:orderNow+3600};
 test("allow matching unexpired order",()=>assert.equal(orderAllowsDelivery(order,deliverySession,cart,owner,orderNow),true));
 for(const [i,change] of [{owner_hash:"other"},{mode:"live"},{session_id:"cs_test_other"},{skus:"amsterdam:wav"},{total_cents:1},{expires_at:orderNow},{paid_at:orderNow+60},{expires_at:orderNow+86401}].entries())test("reject unsafe order "+i,()=>assert.equal(orderAllowsDelivery({...order,...change},deliverySession,cart,owner,orderNow),false));
+
+
+import {createHmac, webcrypto} from "node:crypto";
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const stamp=1700000000, secret="whsec_FakeTestOnly123", payload='{"id":"evt_test","livemode":false}';
+const raw=new TextEncoder().encode(payload);
+const sign=(body,time=stamp,key=secret)=>"t="+time+",v1="+createHmac("sha256",key).update(time+"."+body).digest("hex");
+test("accept correctly signed webhook",async()=>assert.equal(await verifyWebhookSignature(raw,sign(payload),secret,stamp),true));
+test("reject altered webhook",async()=>assert.equal(await verifyWebhookSignature(new TextEncoder().encode(payload+" "),sign(payload),secret,stamp),false));
+test("reject expired signature",async()=>assert.equal(await verifyWebhookSignature(raw,sign(payload),secret,stamp+301),false));
+test("reject wrong signing key",async()=>assert.equal(await verifyWebhookSignature(raw,sign(payload,stamp,"whsec_OtherFake123"),secret,stamp),false));
+test("reject missing signature",async()=>assert.equal(await verifyWebhookSignature(raw,null,secret,stamp),false));
+test("reject unsigned webhook route",async()=>assert.equal((await worker.fetch(new Request("https://checkout.example/webhook",{method:"POST",body:payload}),{CHECKOUT_SANDBOX_ENABLED:"true",STRIPE_TEST_KEY:"sk_test_example",CHECKOUT_ORIGIN:"https://checkout.example",WEBHOOK_SANDBOX_ENABLED:"true",STRIPE_WEBHOOK_SECRET:secret,TEST_ORDERS:{}})).status,400));
