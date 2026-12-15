@@ -223,6 +223,24 @@ async function handleRecovery(req,env){
 }
 
 
+// Stable server-derived browser authorization for the same checkout attempt.
+async function checkoutAttemptIdentity(attempt,secret){
+ if(!/^[a-f0-9]{64}$/.test(attempt||"")||!/^[a-f0-9]{64}$/.test(secret||""))return null;
+ const browser=tokenHex(await crypto.subtle.sign("HMAC",await recoveryKey(secret),enc.encode("il-store-checkout-attempt-v1:"+attempt)));
+ return {browser,owner:await hash(browser)};
+}
+function attemptMatches(row,cart,now){
+ return row&&row.skus===cart.skus.join(",")&&row.total_cents===cart.total&&Number.isSafeInteger(row.created_at)&&row.created_at<=now&&now-row.created_at<86400;
+}
+function checkoutRedirect(s,cart,owner,browser,origin){
+ if(s?.livemode!==false||s.mode!=="payment"||s.managed_payments?.enabled!==true||s.currency!=="eur"||s.amount_total!==cart.total||s.metadata?.purpose!=="itchy-lemon-store-test"||s.metadata?.owner!==owner||s.metadata?.skus!==cart.skus.join(",")||!/^cs_test_[A-Za-z0-9]+$/.test(s.id||""))return response("Invalid test session",502);
+ let location;
+ if(s.status==="complete"&&s.payment_status==="paid")location=origin+"/receipt?session_id="+encodeURIComponent(s.id);
+ else if(s.status==="open"&&typeof s.url==="string"&&new URL(s.url).origin==="https://checkout.stripe.com")location=s.url;
+ else return response("Checkout is no longer available. Return to STORE and start a new order.",409);
+ return response("Redirecting to existing test checkout",303,{Location:location,"Set-Cookie":"__Host-il_sandbox="+browser+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400"});
+}
+
 const MASTER_PILOT_SESSION="cs_test_b0oPmQgrhDVAMfK4Icv7v8djyOc4bHO0GmTonKWo7iSwfKzGGiVOVsykcO";
 const COMPLETED_MP3_PILOT="cs_test_a0RCy0SODivJxvY0LKre1KFWlyEW566evjbdKvqc8P3SiC1OraB600deTT";
 function masterPilotAllowed(env,s,recovered,cart,owner){
@@ -259,11 +277,11 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false,p
  const links=invoiceLinks(invoice,session).map(([label,url])=>'<p><a rel="noreferrer" href="'+escapeHtml(url)+'">'+escapeHtml(label)+'</a></p>').join("");
  const downloads=deliveryReady?'<h2>Test downloads</h2><p>These are sample text files only, not commercial audio.</p>'+cart.skus.map(sku=>'<p><a href="/download?session_id='+encodeURIComponent(session.id)+'&amp;sku='+encodeURIComponent(sku)+'">Download '+escapeHtml(CATALOG[sku].title+" — "+CATALOG[sku].format.toUpperCase())+' (TEST)</a></p>').join(""):'<p>Test downloads are not available yet. Refresh to check again.</p>';
  const pilot=pilotReady?'<h2>Private master test</h2><p>Artist-only test: original WAV, no real charge.</p><p><a href="/master-test?session_id='+encodeURIComponent(session.id)+'&amp;sku=wideopen%3Awav">Download WIDE OPEN — actual WAV</a></p>':"";
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+downloads+pilot+'<p>No real money was charged. Commercial audio delivery to customers is not enabled.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+downloads+pilot+'<p>No real money was charged. Commercial audio delivery to customers is not enabled.</p><p><a href="'+escapeHtml(storeOrigin+'/store/?order=complete')+'">Return to STORE</a></p></main></body></html>';
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,masterPilotAllowed};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,masterPilotAllowed,checkoutAttemptIdentity,attemptMatches,checkoutRedirect};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -283,15 +301,28 @@ export default {async fetch(req,env){
    const raw=await req.text();if(raw.length>1024)return response("Invalid cart",400);
    const data=new URLSearchParams(raw);
    let cart;try{cart=validateCart(data.getAll("sku"))}catch{return response("Invalid cart",400)}
-   const browser=nonce(),owner=await hash(browser);
+   const identity=await checkoutAttemptIdentity(data.get("attempt_id"),env.STORE_RECOVERY_SECRET);
+   if(!identity)return response("Invalid checkout attempt. Return to STORE and refresh.",400);
+   const {browser,owner}=identity;
+   if(!env.TEST_ORDERS)return response("Checkout database unavailable",503);
+   const now=Math.floor(Date.now()/1000),db=env.TEST_ORDERS;
+   await db.prepare("INSERT OR IGNORE INTO sandbox_checkout_attempts(owner_hash,skus,total_cents,created_at) VALUES(?,?,?,?)").bind(owner,cart.skus.join(","),cart.total,now).run();
+   const attempt=await db.prepare("SELECT * FROM sandbox_checkout_attempts WHERE owner_hash=?").bind(owner).first();
+   if(!attemptMatches(attempt,cart,now))return response("Checkout attempt expired or cart changed. Return to STORE and start a new order.",409);
+   if(attempt.session_id){
+    const previous=await stripe(env,"checkout/sessions/"+encodeURIComponent(attempt.session_id));
+    if(previous.id!==attempt.session_id)return response("Invalid test session",502);
+    return checkoutRedirect(previous,cart,owner,browser,u.origin);
+   }
    const body=new URLSearchParams({mode:"payment","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
    cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
-   if(!env.TEST_ORDERS)return response("Checkout database unavailable",503);
-   await env.TEST_ORDERS.prepare("INSERT INTO sandbox_checkout_attempts(owner_hash,skus,total_cents,created_at) VALUES(?,?,?,?)").bind(owner,cart.skus.join(","),cart.total,Math.floor(Date.now()/1000)).run();
-   const s=await stripe(env,"checkout/sessions",body,owner);
-   if(s.livemode!==false||s.managed_payments?.enabled!==true||!/^cs_test_[A-Za-z0-9]+$/.test(s.id||"")||new URL(s.url).origin!=="https://checkout.stripe.com")return response("Invalid test session",502);
-   await env.TEST_ORDERS.prepare("UPDATE sandbox_checkout_attempts SET session_id=? WHERE owner_hash=? AND (session_id IS NULL OR session_id=?)").bind(s.id,owner,s.id).run();
-   return response("Redirecting to Stripe test checkout",303,{Location:s.url,"Set-Cookie":"__Host-il_sandbox="+browser+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400"});
+   let s;try{s=await stripe(env,"checkout/sessions",body,owner)}catch(e){if(e?.stripeDiagnostic?.status===409)return response("Checkout already being created. Return to STORE and retry the same cart.",409);throw e}
+   const redirect=checkoutRedirect(s,cart,owner,browser,u.origin);
+   if(redirect.status!==303)return redirect;
+   await db.prepare("UPDATE sandbox_checkout_attempts SET session_id=? WHERE owner_hash=? AND (session_id IS NULL OR session_id=?)").bind(s.id,owner,s.id).run();
+   const linked=await db.prepare("SELECT session_id FROM sandbox_checkout_attempts WHERE owner_hash=?").bind(owner).first();
+   if(linked?.session_id!==s.id)return response("Checkout attempt conflict",409);
+   return redirect;
   }
   if((u.pathname==="/receipt"||u.pathname==="/download"||u.pathname==="/master-test")&&req.method==="GET"){
    const id=u.searchParams.get("session_id")||"",browser=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_sandbox=([a-f0-9]{64})(?:;|$)/)?.[1];
