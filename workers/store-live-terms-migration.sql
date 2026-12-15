@@ -8,3 +8,4 @@ CREATE TABLE IF NOT EXISTS live_terms_versions (
 );
 CREATE TRIGGER IF NOT EXISTS live_terms_no_update BEFORE UPDATE ON live_terms_versions BEGIN SELECT RAISE(ABORT,'Terms versions are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS live_terms_no_delete BEFORE DELETE ON live_terms_versions BEGIN SELECT RAISE(ABORT,'Terms versions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS live_terms_no_replace BEFORE INSERT ON live_terms_versions WHEN EXISTS (SELECT 1 FROM live_terms_versions WHERE version=NEW.version) BEGIN SELECT RAISE(ABORT,'Terms versions are immutable'); END;
