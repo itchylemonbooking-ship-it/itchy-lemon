@@ -1,11 +1,21 @@
 // LIVE STORE candidate — staged only. Do not enable until release checklist is approved.
 const MASTER_OBJECTS=Object.freeze({"amsterdam:mp3":{"key":"mp3/ITCHY LEMON - AMSTERDAM (Original Mix).mp3","size":15886755,"etag":"dd0f03d8e0b1577f5fde519067c5cb53"},"blasted:mp3":{"key":"mp3/ITCHY LEMON - BLASTED (Original Mix).mp3","size":13598036,"etag":"ce400ebf200d587b9d59044124243946"},"inmyveins:mp3":{"key":"mp3/ITCHY LEMON - IN MY VEINS (Original Mix).mp3","size":17450866,"etag":"513b09a5b57520adda39f16b359d2ab1"},"wideopen:mp3":{"key":"mp3/ITCHY LEMON - WIDE OPEN (Original Mix).mp3","size":18946963,"etag":"00a92f668d6d9694fba99decae0a0142"},"amsterdam:wav":{"key":"wav/ITCHY LEMON - AMSTERDAM (Original Mix).wav","size":103570666,"etag":"8c2731cdb14d66e35ac732022061aee3"},"blasted:wav":{"key":"wav/ITCHY LEMON - BLASTED (Original Mix).wav","size":88021032,"etag":"94de715f10fca7c71c2bb2e5ffcc5d5b"},"inmyveins:wav":{"key":"wav/ITCHY LEMON - IN MY VEINS (Original Mix).wav","size":112509274,"etag":"dbb11d1bef4e2b65d9b5ad3ce462339e"},"wideopen:wav":{"key":"wav/ITCHY LEMON - WIDE OPEN (Original Mix).wav","size":121601636,"etag":"b167ea1e9b023713371d881c8b943e4e"}});
 function liveServiceReady(env){
- return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^sk_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&!!env.STORE_EMAIL;
+ return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^sk_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&!!env.STORE_EMAIL&&typeof env.LIVE_CHECKOUT_LIMIT?.limit==="function"&&typeof env.LIVE_ACCESS_LIMIT?.limit==="function";
 }
 
 function liveReady(env){return env.LIVE_CHECKOUT_ENABLED==="true"&&liveServiceReady(env)}
 
+// Approximate per-location limits, before Stripe or D1 calls. No raw IPs in the order ledger.
+async function limitCustomerRequest(req,env,path){
+ const limiter=path==="/checkout"?env.LIVE_CHECKOUT_LIMIT:env.LIVE_ACCESS_LIMIT;
+ if(!limiter||typeof limiter.limit!=="function")return response("Store temporarily unavailable",503);
+ const ip=req.headers.get("CF-Connecting-IP");
+ if(!ip||ip.length>64)return response("Store temporarily unavailable",503);
+ const key=await hash("il-store-rate-v1:"+env.STORE_RECOVERY_SECRET+":"+path+":"+ip);
+ const result=await limiter.limit({key});
+ return result?.success===true?null:response("Too many requests. Please try again in a minute.",429,{"Retry-After":"60"});
+}
 const CATALOG = Object.freeze({
   "amsterdam:mp3": {
     "title": "AMSTERDAM",
@@ -293,7 +303,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -305,6 +315,9 @@ export default {async fetch(req,env){
   // Only an explicitly configured HTTPS live origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
+  if(["/checkout","/recover","/recover/check","/receipt","/download"].includes(u.pathname)){
+   const limited=await limitCustomerRequest(req,env,u.pathname);if(limited)return limited;
+  }
   if(u.pathname==="/recover"||u.pathname==="/recover/check")return await handleRecovery(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
    if(!ready)return response("New orders are temporarily unavailable",503);
