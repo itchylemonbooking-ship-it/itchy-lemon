@@ -550,6 +550,7 @@ body {background:#101010;color:#fff}
 .dj-heading {grid-column:1/-1;font-size:12px;letter-spacing:.18em;color:var(--acid);margin:0 0 4px}
 .wave-player{background:#111;border-radius:10px;padding:9px 12px}.wave-controls{display:flex;align-items:center;gap:12px}.wave-controls[hidden],audio[hidden]{display:none}.wave-play{align-self:flex-start;margin-top:13px;display:grid;place-items:center;padding:0;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:50%;background:#d8ff3e;color:#101010;cursor:pointer}.wave-play .pause-symbol,.wave-play.is-playing .play-symbol{display:none}.wave-play.is-playing .pause-symbol{display:block}.wave-body{flex:1;min-width:0}.wave-seek{position:relative;height:60px}.wave-seek svg{width:100%;height:100%;display:block}.wave-progress{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}.wave-seek input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.wave-seek:has(input:focus-visible){outline:2px solid #d8ff3e}.wave-seek input:focus:not(:focus-visible){outline:none}.wave-volume{display:flex;align-items:center;gap:6px}.wave-mute{background:none;border:0;color:#fff;cursor:pointer;padding:2px 4px;font-size:14px}.wave-mute svg{display:block}.wave-mute .sound-off,.wave-mute.is-muted .sound-on{display:none}.wave-mute.is-muted .sound-off{display:block}.wave-level{width:64px;accent-color:#fff;cursor:pointer}.wave-time{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#a7adb8;margin-top:5px}
 .wave-seek::before{content:"";position:absolute;left:var(--clip-left);width:var(--clip-width);inset-block:0;background:rgba(216,255,62,.09);pointer-events:none;border-radius:3px}.wave-seek svg{position:relative}.wave-seek input{left:var(--clip-left);width:var(--clip-width);right:auto}.wave-time .preview-label{font-size:9px;white-space:nowrap;letter-spacing:.04em}.wave-time{gap:4px;flex-wrap:wrap}.store-player audio[hidden]{display:none}.store-player .wave-player{padding:9px 12px}.wave-progress{left:var(--clip-left)}@media(max-width:520px){.store-player .wave-player{padding:6px}.wave-controls{gap:6px}.wave-level{width:42px}}
+.sandbox-cart{background:#191919;border:1px solid #444;border-radius:8px;padding:16px;margin:18px 0;color:#f5f5f5}.sandbox-cart-head,.sandbox-cart-total,.sandbox-cart li{display:flex;align-items:center;justify-content:space-between;gap:12px}.sandbox-cart-head h2{margin:0;font-size:15px;letter-spacing:.08em}.sandbox-cart ul{padding:0;list-style:none;margin:12px 0}.sandbox-cart li{padding:8px 0;border-bottom:1px solid #444;font-size:13px}.sandbox-cart li button{border:0;background:transparent;color:#d8ff3e;cursor:pointer;padding:8px}.sandbox-cart-total{margin:12px 0}.sandbox-cart-total strong:last-child{color:#d8ff3e}.sandbox-checkout{width:100%;border:1px solid #d8ff3e;background:#d8ff3e;color:#101010;border-radius:6px;min-height:44px;font:inherit;font-weight:700;cursor:pointer}.sandbox-checkout:disabled{opacity:.55;cursor:not-allowed}.sandbox-cart [data-cart-status],.sandbox-cart [data-cart-empty],.sandbox-cart-head span{font-size:12px;color:#a7adb8}.audio-product:has(.purchase:focus-visible){outline:2px solid #d8ff3e}
 </style>
   </head>
 
@@ -566,8 +567,19 @@ body {background:#101010;color:#fff}
           Original music. Direct from the artist.
         </p>
 
-        <section class="private-note" aria-label="Store status"><strong>Store preview.</strong> 90-second audio previews. Checkout is not yet available.</section>
+        <section class="private-note" aria-label="Store status"><strong>Store preview.</strong> 90-second audio previews. Sandbox cart only. No real payments.</section>
 
+        <section class="sandbox-cart" aria-label="Shopping cart">
+          <div class="sandbox-cart-head"><h2>YOUR CART</h2><span data-cart-count>0 items</span></div>
+          <p data-cart-empty>Your cart is empty.</p>
+          <ul data-cart-items></ul>
+          <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
+          <form method="post" action="https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/checkout" id="sandbox-cart-form">
+            <div data-cart-fields></div>
+            <button type="submit" class="sandbox-checkout" disabled>TEST CHECKOUT</button>
+          </form>
+          <p data-cart-status role="status">Checkout sandbox is not connected yet. No real payments.</p>
+        </section>
         <section class="store-list" aria-label="Itchy Lemon tracks for sale">
           {tracks.map((track) => (
             <article class="track-card">
@@ -586,7 +598,7 @@ body {background:#101010;color:#fff}
                   {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
                     <div class:list={["audio-product", p.id === "wav" && "lossless"]}>
                       <strong>BUY {p.id.toUpperCase()}</strong><span class="audio-format">{p.id === "mp3" ? "320 kbps" : "Lossless"}</span><span class="product-price">{price(p)}</span>
-                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" type="button" data-demo={p.format} data-price={price(p)} data-track={track.title}>BUY {p.id.toUpperCase()}</button>}
+                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" type="button" data-cart-sku={`${track.slug}:${p.id}`} data-cart-title={track.title} data-cart-format={p.id.toUpperCase()} data-cart-cents={p.cents}>BUY {p.id.toUpperCase()}</button>}
                     </div>
                   ))}
                 </div>
@@ -652,6 +664,43 @@ a.addEventListener("loadedmetadata",()=>{if(pending!==null){a.currentTime=pendin
 });
 
 players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
+
+const cartForm = document.querySelector<HTMLFormElement>("#sandbox-cart-form");
+const cartItems = document.querySelector<HTMLElement>("[data-cart-items]");
+const cartFields = document.querySelector<HTMLElement>("[data-cart-fields]");
+const cartCount = document.querySelector<HTMLElement>("[data-cart-count]");
+const cartTotal = document.querySelector<HTMLElement>("[data-cart-total]");
+const cartEmpty = document.querySelector<HTMLElement>("[data-cart-empty]");
+const cartStatus = document.querySelector<HTMLElement>("[data-cart-status]");
+const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("button");
+const cart = new Map<string,{title:string,format:string,cents:number}>();
+let checkoutReady=false;
+const renderCart=()=>{
+ if(!cartItems||!cartFields||!cartCount||!cartTotal||!cartEmpty||!checkoutButton)return;
+ cartItems.replaceChildren();cartFields.replaceChildren();
+ let cents=0;
+ for(const [sku,p] of cart){
+  cents+=p.cents;
+  const item=document.createElement("li"),label=document.createElement("span"),remove=document.createElement("button"),field=document.createElement("input");
+  label.textContent=p.title+" — "+p.format+" · €"+(p.cents/100).toFixed(2);
+  remove.type="button";remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+p.title+" "+p.format);
+  remove.addEventListener("click",()=>{cart.delete(sku);renderCart()});item.append(label,remove);cartItems.append(item);
+  field.type="hidden";field.name="sku";field.value=sku;cartFields.append(field);
+ }
+ cartCount.textContent=cart.size+" item"+(cart.size===1?"":"s");cartTotal.textContent="€"+(cents/100).toFixed(2);cartEmpty.hidden=cart.size>0;
+ checkoutButton.disabled=!checkoutReady||cart.size===0;
+ document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>{const added=cart.has(b.dataset.cartSku||"");b.setAttribute("aria-pressed",String(added));b.setAttribute("aria-label",(added?"Remove ":"Add ")+(b.dataset.cartTitle||"")+" "+(b.dataset.cartFormat||"")+(added?" from cart":" to cart"));});
+};
+document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>b.addEventListener("click",()=>{
+ const sku=b.dataset.cartSku||"",cents=Number(b.dataset.cartCents);
+ if(!/^(amsterdam|blasted|inmyveins|wideopen):(mp3|wav)$/.test(sku)||!Number.isSafeInteger(cents))return;
+ if(cart.has(sku))cart.delete(sku);else cart.set(sku,{title:b.dataset.cartTitle||"",format:b.dataset.cartFormat||"",cents});
+ renderCart();if(cartStatus)cartStatus.textContent=checkoutReady?"Test checkout ready. No real payments.":"Cart updated. Test checkout is not connected yet.";
+}));
+cartForm?.addEventListener("submit",e=>{if(!checkoutReady||!cart.size)e.preventDefault();else if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}});
+renderCart();
+fetch("https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus&&checkoutReady)cartStatus.textContent="Test checkout ready. No real payments.";renderCart()}).catch(()=>{});
+
 const dialog = document.querySelector<HTMLDialogElement>("#store-demo");
 const summary = dialog?.querySelector("[data-demo-summary]");
 document.querySelectorAll<HTMLButtonElement>("[data-demo]").forEach(button => button.addEventListener("click", () => { if(summary) summary.textContent = [button.dataset.track,button.dataset.demo,button.dataset.price].join(" · "); dialog?.showModal(); }));
