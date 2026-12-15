@@ -1,7 +1,33 @@
 // LIVE STORE candidate — staged only. Do not enable until release checklist is approved.
 const MASTER_OBJECTS=Object.freeze({"amsterdam:mp3":{"key":"mp3/ITCHY LEMON - AMSTERDAM (Original Mix).mp3","size":15886755,"etag":"dd0f03d8e0b1577f5fde519067c5cb53"},"blasted:mp3":{"key":"mp3/ITCHY LEMON - BLASTED (Original Mix).mp3","size":13598036,"etag":"ce400ebf200d587b9d59044124243946"},"inmyveins:mp3":{"key":"mp3/ITCHY LEMON - IN MY VEINS (Original Mix).mp3","size":17450866,"etag":"513b09a5b57520adda39f16b359d2ab1"},"wideopen:mp3":{"key":"mp3/ITCHY LEMON - WIDE OPEN (Original Mix).mp3","size":18946963,"etag":"00a92f668d6d9694fba99decae0a0142"},"amsterdam:wav":{"key":"wav/ITCHY LEMON - AMSTERDAM (Original Mix).wav","size":103570666,"etag":"8c2731cdb14d66e35ac732022061aee3"},"blasted:wav":{"key":"wav/ITCHY LEMON - BLASTED (Original Mix).wav","size":88021032,"etag":"94de715f10fca7c71c2bb2e5ffcc5d5b"},"inmyveins:wav":{"key":"wav/ITCHY LEMON - IN MY VEINS (Original Mix).wav","size":112509274,"etag":"dbb11d1bef4e2b65d9b5ad3ce462339e"},"wideopen:wav":{"key":"wav/ITCHY LEMON - WIDE OPEN (Original Mix).wav","size":121601636,"etag":"b167ea1e9b023713371d881c8b943e4e"}});
+// Optional free Gmail transport. Never silently fall back to another sender.
+function mailTransportReady(env){
+ const transport=env.STORE_MAIL_TRANSPORT||"cloudflare";
+ if(transport==="cloudflare")return typeof env.STORE_EMAIL?.send==="function";
+ if(transport!=="gmail"||!/^[a-f0-9]{64}$/.test(env.STORE_MAIL_SECRET||""))return false;
+ try{const u=new URL(env.STORE_MAIL_RELAY_URL);return u.origin==="https://script.google.com"&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)}catch{return false}
+}
+async function sendStoreEmail(env,to,message){
+ if(!mailTransportReady(env))throw Error("Email transport unavailable");
+ if((env.STORE_MAIL_TRANSPORT||"cloudflare")==="cloudflare")return env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to,...message});
+ const id=nonce();
+ const payload=JSON.stringify({action:"send",id,created:Math.floor(Date.now()/1000),to,subject:message.subject,text:message.text,html:message.html});
+ const signature=tokenHex(await crypto.subtle.sign("HMAC",await recoveryKey(env.STORE_MAIL_SECRET),enc.encode("il-store-mail-v1:"+payload)));
+ const body=JSON.stringify({payload,signature});
+ if(body.length>200000)throw Error("Email exceeds relay limit");
+ let reply=await fetch(env.STORE_MAIL_RELAY_URL,{method:"POST",headers:{"Content-Type":"application/json"},body,redirect:"manual"});
+ if(reply.status===302||reply.status===303){
+  const u=new URL(reply.headers.get("Location")||"");
+  if(u.origin!=="https://script.googleusercontent.com"||u.username||u.password)throw Error("Unexpected relay redirect");
+  reply=await fetch(u.href,{method:"GET",redirect:"error"});
+ }
+ if(!reply.ok)throw Error("Relay response unavailable");
+ const result=await reply.json();
+ if(result?.id!==id||result.status!=="sent")throw Error("Relay did not confirm send");
+}
+
 function liveServiceReady(env){
- return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&!!env.STORE_EMAIL&&typeof env.LIVE_CHECKOUT_LIMIT?.limit==="function"&&typeof env.LIVE_ACCESS_LIMIT?.limit==="function";
+ return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&mailTransportReady(env)&&typeof env.LIVE_CHECKOUT_LIMIT?.limit==="function"&&typeof env.LIVE_ACCESS_LIMIT?.limit==="function";
 }
 
 function liveReady(env){return env.LIVE_CHECKOUT_ENABLED==="true"&&liveServiceReady(env)}
@@ -278,7 +304,7 @@ function buildOrderEmail(cart,session,link,terms,consent){
  return {subject:"Itchy Lemon | Your order confirmation",text,html};
 }
 async function maybeSendOrderEmail(env,s,cart,owner){
- if(!recoveryEnabled(env)||!env.STORE_EMAIL||env.STORE_EMAIL_FROM!=="orders@mail.itchylemon.com")return;
+ if(!recoveryEnabled(env)||!mailTransportReady(env)||env.STORE_EMAIL_FROM!=="orders@mail.itchylemon.com")return;
  const to=s.customer_details?.email;
  if(typeof to!=="string"||to.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))return;
  const db=env.LIVE_ORDERS,row=await db.prepare("SELECT * FROM live_orders WHERE session_id=?").bind(s.id).first();
@@ -293,7 +319,7 @@ async function maybeSendOrderEmail(env,s,cart,owner){
  const claim=await db.prepare("INSERT OR IGNORE INTO live_email_outbox(session_id,status,updated_at) VALUES(?,'sending',?)").bind(s.id,Math.floor(Date.now()/1000)).run();
  if(claim.meta?.changes!==1)return;
  try{
-  await env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to,subject:message.subject,text:message.text,html:message.html});
+  await sendStoreEmail(env,to,message);
  }catch{
   await db.prepare("UPDATE live_email_outbox SET status='failed_or_unknown',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
   return;
@@ -338,7 +364,7 @@ async function processReissue(env){
  try{
   const token=await createRecoveryToken(session.id,expires,env.STORE_RECOVERY_SECRET);
   const message=buildReissueEmail(env.CHECKOUT_ORIGIN+"/recover#"+token,expires,session,terms,consent);
-  await env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to:recipient,...message});
+  await sendStoreEmail(env,recipient,message);
  }catch{await db.prepare("UPDATE live_reissue_grants SET status='failed_or_unknown',updated_at=? WHERE request_id=? AND status='sending'").bind(Math.floor(Date.now()/1000),q.request_id).run();return}
  await db.prepare("UPDATE live_reissue_grants SET status='sent',updated_at=? WHERE request_id=? AND status='sending'").bind(Math.floor(Date.now()/1000),q.request_id).run();
 }
