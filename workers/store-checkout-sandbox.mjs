@@ -222,17 +222,24 @@ async function handleRecovery(req,env){
  return response("Opening order",303,{Location:"/receipt?session_id="+encodeURIComponent(s.id),"Set-Cookie":"__Host-il_recovery="+token+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+Math.max(1,verified.expires-Math.floor(Date.now()/1000))});
 }
 
-function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
+
+const MASTER_PILOT_SESSION="cs_test_a0RCy0SODivJxvY0LKre1KFWlyEW566evjbdKvqc8P3SiC1OraB600deTT";
+function masterPilotAllowed(env,s,recovered,cart,owner){
+ return env.MASTER_PILOT_ENABLED==="true"&&!!env.MASTER_PILOT&&s?.id===MASTER_PILOT_SESSION&&s.livemode===false&&s.customer_details?.email?.trim().toLowerCase()===env.TEST_EMAIL_RECIPIENT?.trim().toLowerCase()&&!!env.TEST_EMAIL_RECIPIENT&&cart.skus.length===1&&cart.skus[0]==="inmyveins:mp3"&&recovered?.owner_hash===owner&&orderAllowsDelivery(recovered,s,cart,owner,Math.floor(Date.now()/1000));
+}
+
+function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false,pilotReady=false){
  const tax=session.total_details?.amount_tax;
  const taxLine=Number.isSafeInteger(tax)&&tax>=0&&tax<=cart.total?'<p>VAT included: '+escapeHtml(euro(tax))+'</p>':"";
  const items=cart.skus.map(sku=>{const p=CATALOG[sku];return "<li>"+escapeHtml(p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents))+"</li>"}).join("");
  const links=invoiceLinks(invoice,session).map(([label,url])=>'<p><a rel="noreferrer" href="'+escapeHtml(url)+'">'+escapeHtml(label)+'</a></p>').join("");
  const downloads=deliveryReady?'<h2>Test downloads</h2><p>These are sample text files only, not commercial audio.</p>'+cart.skus.map(sku=>'<p><a href="/download?session_id='+encodeURIComponent(session.id)+'&amp;sku='+encodeURIComponent(sku)+'">Download '+escapeHtml(CATALOG[sku].title+" — "+CATALOG[sku].format.toUpperCase())+' (TEST)</a></p>').join(""):'<p>Test downloads are not available yet. Refresh to check again.</p>';
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+downloads+'<p>No real money was charged. Commercial audio delivery is not enabled in this test.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
+ const pilot=pilotReady?'<h2>Private master test</h2><p>Artist-only test: original MP3, no real charge.</p><p><a href="/master-test?session_id='+encodeURIComponent(session.id)+'&amp;sku=inmyveins%3Amp3">Download IN MY VEINS — actual MP3</a></p>':"";
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+downloads+pilot+'<p>No real money was charged. Commercial audio delivery to customers is not enabled.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,masterPilotAllowed};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -261,7 +268,7 @@ export default {async fetch(req,env){
    await env.TEST_ORDERS.prepare("UPDATE sandbox_checkout_attempts SET session_id=? WHERE owner_hash=? AND (session_id IS NULL OR session_id=?)").bind(s.id,owner,s.id).run();
    return response("Redirecting to Stripe test checkout",303,{Location:s.url,"Set-Cookie":"__Host-il_sandbox="+browser+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400"});
   }
-  if((u.pathname==="/receipt"||u.pathname==="/download")&&req.method==="GET"){
+  if((u.pathname==="/receipt"||u.pathname==="/download"||u.pathname==="/master-test")&&req.method==="GET"){
    const id=u.searchParams.get("session_id")||"",browser=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_sandbox=([a-f0-9]{64})(?:;|$)/)?.[1];
    const recovery=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_recovery=(cs_test_[A-Za-z0-9]+\.[0-9]{1,12}\.[a-f0-9]{64})(?:;|$)/)?.[1];
    if((!browser&&!recovery)||!/^cs_test_[A-Za-z0-9]+$/.test(id))return response("Forbidden",403);
@@ -272,6 +279,10 @@ export default {async fetch(req,env){
    const browserOwner=browser?await hash(browser):null;
    const owner=browserOwner===s.metadata?.owner?browserOwner:recovered?.owner_hash;
    if(!owner||s.id!==id||!verifySession(s,cart,owner))return response("Payment not verified",403);
+   if(u.pathname==="/master-test"){
+    if(u.searchParams.get("sku")!=="inmyveins:mp3"||!masterPilotAllowed(env,s,recovered,cart,owner)||!await ensureOrder(env,s,cart,owner))return response("Private test not authorized",403);
+    return await env.MASTER_PILOT.fetch("https://private-master.invalid/pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:id,sku:"inmyveins:mp3",owner})});
+   }
    if(u.pathname==="/download"){
     const sku=u.searchParams.get("sku")||"";
     if(!cart.skus.includes(sku)||!await ensureOrder(env,s,cart,owner))return response("Download not authorized",403);
@@ -282,7 +293,7 @@ export default {async fetch(req,env){
    let deliveryReady=false;try{deliveryReady=await ensureOrder(env,s,cart,owner)}catch{}
    let invoice=null;
    if(typeof s.invoice==="string"&&/^in_[A-Za-z0-9]+$/.test(s.invoice)){try{invoice=await stripe(env,"invoices/"+encodeURIComponent(s.invoice))}catch{}}
-   return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN,deliveryReady);
+   return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN,deliveryReady,deliveryReady&&masterPilotAllowed(env,s,recovered,cart,owner));
   }
   return response("Not found",404);
  }catch(e){if(e?.stripeDiagnostic){const d=e.stripeDiagnostic;return response("Checkout sandbox unavailable — Stripe HTTP "+d.status+"; code: "+d.code+"; param: "+d.param+"; request: "+d.request,502)}return response("Checkout sandbox unavailable — Worker error",503)}
