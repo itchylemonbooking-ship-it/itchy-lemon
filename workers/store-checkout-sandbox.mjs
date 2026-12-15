@@ -78,8 +78,12 @@ function confirmationPage(cart,session,invoice,storeOrigin){
 export {validateCart,verifySession,invoiceLinks};
 export default {async fetch(req,env){
  try{
-  if(env.CHECKOUT_SANDBOX_ENABLED!=="true"||!/^sk_test_[A-Za-z0-9]+$/.test(env.STRIPE_TEST_KEY||""))return response("Checkout sandbox disabled",503);
   const u=new URL(req.url);
+  const ready=env.CHECKOUT_SANDBOX_ENABLED==="true"&&/^sk_test_[A-Za-z0-9]+$/.test(env.STRIPE_TEST_KEY||"");
+  if(u.pathname==="/status"&&req.method==="GET"&&u.origin===env.CHECKOUT_ORIGIN&&req.headers.get("Origin")===env.STORE_PREVIEW_ORIGIN){
+   return new Response(JSON.stringify({ready}),{headers:{...headers,"Content-Type":"application/json","Access-Control-Allow-Origin":env.STORE_PREVIEW_ORIGIN,"Vary":"Origin"}});
+  }
+  if(!ready)return response("Checkout sandbox disabled",503);
   // Only an explicitly configured HTTPS sandbox origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/checkout"&&req.method==="POST"){
@@ -89,7 +93,7 @@ export default {async fetch(req,env){
    const data=new URLSearchParams(raw);
    let cart;try{cart=validateCart(data.getAll("sku"))}catch{return response("Invalid cart",400)}
    const browser=nonce(),owner=await hash(browser);
-   const body=new URLSearchParams({mode:"payment",ui_mode:"hosted_page",origin_context:"web","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
+   const body=new URLSearchParams({mode:"payment",ui_mode:"hosted_page",origin_context:"web",integration_identifier:"hosted_web_0001","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
    cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
    const s=await stripe(env,"checkout/sessions",body,owner);
    if(s.livemode!==false||s.managed_payments?.enabled!==true||!/^cs_test_[A-Za-z0-9]+$/.test(s.id||"")||new URL(s.url).origin!=="https://checkout.stripe.com")return response("Invalid test session",502);
