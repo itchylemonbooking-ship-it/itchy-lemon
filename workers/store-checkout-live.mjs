@@ -310,8 +310,11 @@ async function processReissue(env){
  const db=env.LIVE_ORDERS,now=Math.floor(Date.now()/1000);
  // One approved case per invocation. A send with unknown outcome is never automatically retried.
  const q=await db.prepare("SELECT * FROM live_reissue_grants WHERE status='queued' ORDER BY approved_at,request_id LIMIT 1").first();
- if(!q||!Number.isSafeInteger(q.approved_at)||q.approved_at>now||!q.approved_by||!q.reason)return;
+ if(!q)return;
  const reject=async()=>db.prepare("UPDATE live_reissue_grants SET status='rejected',updated_at=? WHERE request_id=? AND status='queued'").bind(now,q.request_id).run();
+ if(!Number.isSafeInteger(q.approved_at)||q.approved_at>now||now-q.approved_at>=86400||!q.approved_by||!q.reason){await reject();return}
+ const active=await db.prepare("SELECT request_id FROM live_reissue_grants WHERE session_id=? AND status IN ('sending','sent','failed_or_unknown') AND expires_at>? LIMIT 1").bind(q.session_id,now).first();
+ if(active){await reject();return}
  const row=await db.prepare("SELECT * FROM live_orders WHERE session_id=?").bind(q.session_id).first();
  if(!row||row.status!=="paid"||row.expires_at>now){await reject();return}
  const session=await stripe(env,"checkout/sessions/"+encodeURIComponent(q.session_id));
