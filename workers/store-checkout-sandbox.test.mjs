@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import worker,{validateCart,verifySession,invoiceLinks} from "./store-checkout-sandbox.mjs";
+import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery} from "./store-checkout-sandbox.mjs";
 test("catalog prices",()=>assert.equal(validateCart(["amsterdam:mp3","wideopen:wav"]).total,448));
 for(const [i,cart] of [[],["amsterdam:stem"],["amsterdam:mp3","amsterdam:mp3"],["__proto__"],["blasted:mp3:1"],null].entries())test("reject invalid cart "+i,()=>assert.throws(()=>validateCart(cart)));
 const cart=validateCart(["blasted:wav"]),owner="test-owner",session={livemode:false,mode:"payment",managed_payments:{enabled:true},status:"complete",payment_status:"paid",currency:"eur",amount_total:299,amount_subtotal:299,created:Math.floor(Date.now()/1000),metadata:{purpose:"itchy-lemon-store-test",owner,skus:"blasted:wav"}};
@@ -17,3 +17,11 @@ const paidInvoice={id:"in_test",livemode:false,status:"paid",currency:"eur",amou
 test("receipt exposes only matching paid sandbox invoice",()=>assert.equal(invoiceLinks(paidInvoice,invoiceSession).length,2));
 for(const [i,change] of [{id:"in_other"},{livemode:true},{status:"open"},{amount_paid:1},{currency:"usd"}].entries())test("reject mismatched receipt "+i,()=>assert.deepEqual(invoiceLinks({...paidInvoice,...change},invoiceSession),[]));
 test("reject non-Stripe invoice URL",()=>assert.deepEqual(invoiceLinks({...paidInvoice,hosted_invoice_url:"https://evil.example/",invoice_pdf:"javascript:alert(1)"},invoiceSession),[]));
+
+const deliverySession={id:"cs_test_order",payment_intent:"pi_order",amount_total:299};
+const intent={id:"pi_order",livemode:false,status:"succeeded",currency:"eur",amount_received:299,latest_charge:{paid:true,refunded:false,amount_refunded:0,disputed:false}};
+test("allow succeeded unrefunded test charge",()=>assert.equal(chargeAllowsDelivery(intent,deliverySession),true));
+for(const [i,change] of [{livemode:true},{status:"processing"},{amount_received:1},{id:"pi_other"},{latest_charge:{...intent.latest_charge,refunded:true}},{latest_charge:{...intent.latest_charge,amount_refunded:1}},{latest_charge:{...intent.latest_charge,disputed:true}}].entries())test("reject unsafe delivery charge "+i,()=>assert.equal(chargeAllowsDelivery({...intent,...change},deliverySession),false));
+const orderNow=100000, order={mode:"test",session_id:deliverySession.id,owner_hash:owner,skus:cart.skus.join(","),total_cents:cart.total,paid_at:orderNow-60,expires_at:orderNow+3600};
+test("allow matching unexpired order",()=>assert.equal(orderAllowsDelivery(order,deliverySession,cart,owner,orderNow),true));
+for(const [i,change] of [{owner_hash:"other"},{mode:"live"},{session_id:"cs_test_other"},{skus:"amsterdam:wav"},{total_cents:1},{expires_at:orderNow},{paid_at:orderNow+60},{expires_at:orderNow+86401}].entries())test("reject unsafe order "+i,()=>assert.equal(orderAllowsDelivery({...order,...change},deliverySession,cart,owner,orderNow),false));
