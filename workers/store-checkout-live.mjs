@@ -19,7 +19,7 @@ async function sendStoreEmail(env,to,message){
  if(reply.status===302||reply.status===303){
   const u=new URL(reply.headers.get("Location")||"");
   if(u.origin!=="https://script.googleusercontent.com"||u.username||u.password)throw Error("Unexpected relay redirect");
-  reply=await fetch(u.href,{method:"GET",redirect:"error"});
+  reply=await fetch(u.href,{method:"GET",redirect:"manual"});
  }
  if(!reply.ok)throw Error("Relay response unavailable");
  const result=await reply.json();
