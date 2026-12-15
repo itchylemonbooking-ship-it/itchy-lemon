@@ -91,8 +91,19 @@ function chargeAllowsDelivery(pi,session){
  const ch=pi?.latest_charge;
  return pi?.id===session.payment_intent&&pi.livemode===true&&pi.status==="succeeded"&&pi.currency==="eur"&&pi.amount_received===session.amount_total&&ch?.paid===true&&ch.refunded===false&&ch.amount_refunded===0&&ch.disputed===false;
 }
-function orderAllowsDelivery(row,session,cart,owner,now){
- return row?.mode==="live"&&row.status==="paid"&&row.currency==="eur"&&row.payment_intent_id===session.payment_intent&&row.session_id===session.id&&row.owner_hash===owner&&row.skus===cart.skus.join(",")&&row.total_cents===cart.total&&Number.isSafeInteger(row.expires_at)&&row.expires_at>now&&row.paid_at<=now&&row.expires_at-row.paid_at<=86400;
+function orderIdentityMatches(row,session,cart,owner,now){
+ return row?.mode==="live"&&row.status==="paid"&&row.currency==="eur"&&row.payment_intent_id===session.payment_intent&&row.session_id===session.id&&row.owner_hash===owner&&row.skus===cart.skus.join(",")&&row.total_cents===cart.total&&Number.isSafeInteger(row.expires_at)&&Number.isSafeInteger(row.paid_at)&&row.paid_at<=now&&row.expires_at>row.paid_at&&row.expires_at-row.paid_at<=86400;
+}
+function validReissueGrant(grant,row,now){
+ return !!grant&&grant.session_id===row?.session_id&&["sending","sent","failed_or_unknown"].includes(grant.status)&&Number.isSafeInteger(grant.approved_at)&&Number.isSafeInteger(grant.issued_at)&&Number.isSafeInteger(grant.expires_at)&&grant.approved_at<=grant.issued_at&&grant.issued_at>=row.expires_at&&grant.issued_at<=now&&grant.expires_at===grant.issued_at+86400&&grant.expires_at>now;
+}
+function orderAllowsDelivery(row,session,cart,owner,now,grant=null){
+ return orderIdentityMatches(row,session,cart,owner,now)&&(row.expires_at>now||validReissueGrant(grant,row,now));
+}
+async function reissueGrant(db,row,expires,now){
+ if(!db||!row||!Number.isSafeInteger(expires)||expires<=now)return null;
+ const grant=await db.prepare("SELECT * FROM live_reissue_grants WHERE session_id=? AND expires_at=?").bind(row.session_id,expires).first();
+ return validReissueGrant(grant,row,now)?grant:null;
 }
 function chargeRestriction(pi,s){
  if(pi?.id!==s.payment_intent||pi.livemode!==true||pi.currency!=="eur"||pi.amount_received!==s.amount_total)return null;
@@ -132,7 +143,7 @@ async function archivedTerms(db,version){
  if(row?.version!==version||typeof row.content!=="string"||!row.content.trim()||row.content.length>50000||!Number.isSafeInteger(row.approved_at)||row.approved_at<=0||row.approved_at>Math.floor(Date.now()/1000)||!(/^[a-f0-9]{64}$/.test(row.content_sha256||""))||await hash(row.content)!==row.content_sha256)return null;
  return row;
 }
-async function ensureOrder(env,s,cart,owner){
+async function ensureOrder(env,s,cart,owner,grant=null){
  const now=Math.floor(Date.now()/1000),db=env.LIVE_ORDERS;
  if(!db||env.LIVE_DELIVERY_ENABLED!=="true"||!verifySession(s,cart,owner)||!await currentCharge(env,s))return false;
  const attempt=await db.prepare("SELECT * FROM live_checkout_attempts WHERE owner_hash=?").bind(owner).first();
@@ -144,7 +155,8 @@ async function ensureOrder(env,s,cart,owner){
  // Access starts when payment is first verified, including asynchronous payment methods.
  await db.prepare("INSERT OR IGNORE INTO live_orders(session_id,owner_hash,skus,total_cents,currency,paid_at,expires_at,mode,payment_intent_id,status,updated_at) VALUES(?,?,?,?,'eur',?,?,'live',?,'paid',?)").bind(s.id,owner,cart.skus.join(","),cart.total,now,now+86400,s.payment_intent,now).run();
  const row=await db.prepare("SELECT * FROM live_orders WHERE session_id=?").bind(s.id).first();
- return orderAllowsDelivery(row,s,cart,owner,now);
+ const verifiedGrant=grant&&env.LIVE_REISSUE_ENABLED==="true"?await reissueGrant(db,row,grant.expires_at,now):null;
+ return orderAllowsDelivery(row,s,cart,owner,now,verifiedGrant);
 }
 
 const WEBHOOK_EVENTS=new Set(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed"]);
@@ -251,8 +263,11 @@ async function recoveredOrder(env,token,id){
  const verified=await verifyRecoveryToken(token,env.STORE_RECOVERY_SECRET);
  if(!verified||verified.id!==id)return null;
  const row=await env.LIVE_ORDERS.prepare("SELECT * FROM live_orders WHERE session_id=?").bind(id).first();
- if(row?.mode!=="live"||row.expires_at!==verified.expires||!/^[a-f0-9]{64}$/.test(row.owner_hash||""))return null;
- return row;
+ if(row?.mode!=="live"||!/^[a-f0-9]{64}$/.test(row.owner_hash||""))return null;
+ if(row.expires_at===verified.expires)return row;
+ if(env.LIVE_REISSUE_ENABLED!=="true")return null;
+ const grant=await reissueGrant(env.LIVE_ORDERS,row,verified.expires,Math.floor(Date.now()/1000));
+ return grant?{...row,reissue:grant}:null;
 }
 function buildOrderEmail(cart,session,link,terms,consent){
  if(!terms?.content||terms.version!==session.metadata?.terms_version||consent?.terms_version!==terms.version||consent.immediate_delivery!==1||consent.withdrawal_ack!==1||!Number.isSafeInteger(consent.accepted_at)||consent.accepted_at<terms.approved_at)throw Error("Missing durable terms or consent");
@@ -285,6 +300,40 @@ async function maybeSendOrderEmail(env,s,cart,owner){
  }
  await db.prepare("UPDATE live_email_outbox SET status='sent',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
 }
+// Only a trusted, audited D1 queue can initiate support reissues; no public admin route.
+function buildReissueEmail(link,expires){
+ const deadline=new Date(expires*1000).toISOString();
+ return {subject:"Itchy Lemon | Your renewed order access",text:"Your existing order access has been renewed. No new purchase was made.\n"+link+"\nAccess expires: "+deadline+" (UTC).\nProduct support: https://itchylemon.com/connect/",html:'<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Your renewed order access</h1><p>No new purchase was made.</p><p><a style="color:#d8ff3e" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access expires: '+escapeHtml(deadline)+' (UTC).</p><p><a style="color:#d8ff3e" href="https://itchylemon.com/connect/">Product support</a></p></div>'};
+}
+async function processReissue(env){
+ if(env.LIVE_REISSUE_ENABLED!=="true"||!liveServiceReady(env))return;
+ const db=env.LIVE_ORDERS,now=Math.floor(Date.now()/1000);
+ // One approved case per invocation. A send with unknown outcome is never automatically retried.
+ const q=await db.prepare("SELECT * FROM live_reissue_grants WHERE status='queued' ORDER BY approved_at,request_id LIMIT 1").first();
+ if(!q||!Number.isSafeInteger(q.approved_at)||q.approved_at>now||!q.approved_by||!q.reason)return;
+ const reject=async()=>db.prepare("UPDATE live_reissue_grants SET status='rejected',updated_at=? WHERE request_id=? AND status='queued'").bind(now,q.request_id).run();
+ const row=await db.prepare("SELECT * FROM live_orders WHERE session_id=?").bind(q.session_id).first();
+ if(!row||row.status!=="paid"||row.expires_at>now){await reject();return}
+ const session=await stripe(env,"checkout/sessions/"+encodeURIComponent(q.session_id));
+ let cart;try{cart=validateCart(session.metadata?.skus?.split(","))}catch{await reject();return}
+ const recipient=session.customer_details?.email;
+ if(!verifySession(session,cart,row.owner_hash)||!orderIdentityMatches(row,session,cart,row.owner_hash,now)||typeof recipient!=="string"||recipient.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){await reject();return}
+ const attempt=await db.prepare("SELECT * FROM live_checkout_attempts WHERE owner_hash=?").bind(row.owner_hash).first();
+ const consent=await db.prepare("SELECT * FROM live_checkout_consents WHERE owner_hash=?").bind(row.owner_hash).first();
+ if(!attempt||attempt.session_id!==session.id||attempt.skus!==row.skus||attempt.total_cents!==row.total_cents||!consent||consent.terms_version!==session.metadata?.terms_version||consent.immediate_delivery!==1||consent.withdrawal_ack!==1||!await archivedTerms(db,consent.terms_version)){await reject();return}
+ const items=await stripe(env,"checkout/sessions/"+encodeURIComponent(session.id)+"/line_items?limit=100&expand%5B%5D=data.price.product");
+ if(!verifyLineItems(items,cart)||!await currentCharge(env,session)){await reject();return}
+ const issued=Math.floor(Date.now()/1000),expires=issued+86400;
+ // Atomic claim: current ledger still paid, no existing unexpired reissue, no duplicate attempt.
+ const claim=await db.prepare("UPDATE live_reissue_grants SET status='sending',issued_at=?,expires_at=?,updated_at=? WHERE request_id=? AND status='queued' AND EXISTS (SELECT 1 FROM live_orders o WHERE o.session_id=live_reissue_grants.session_id AND o.status='paid' AND o.expires_at<=?) AND NOT EXISTS (SELECT 1 FROM live_reissue_grants g WHERE g.session_id=live_reissue_grants.session_id AND g.status IN ('sending','sent','failed_or_unknown') AND g.expires_at>?)").bind(issued,expires,issued,q.request_id,issued,issued).run();
+ if(claim.meta?.changes!==1)return;
+ try{
+  const token=await createRecoveryToken(session.id,expires,env.STORE_RECOVERY_SECRET);
+  const message=buildReissueEmail(env.CHECKOUT_ORIGIN+"/recover#"+token,expires);
+  await env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to:recipient,...message});
+ }catch{await db.prepare("UPDATE live_reissue_grants SET status='failed_or_unknown',updated_at=? WHERE request_id=? AND status='sending'").bind(Math.floor(Date.now()/1000),q.request_id).run();return}
+ await db.prepare("UPDATE live_reissue_grants SET status='sent',updated_at=? WHERE request_id=? AND status='sending'").bind(Math.floor(Date.now()/1000),q.request_id).run();
+}
 // Read-only preflight: authenticate the signed link before revealing order status.
 async function recoveryStatus(env,token){
  const verified=await verifyRecoveryToken(token,env.STORE_RECOVERY_SECRET);
@@ -292,7 +341,7 @@ async function recoveryStatus(env,token){
  const row=await recoveredOrder(env,token,verified.id);if(!row)return {status:"invalid"};
  const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(verified.id));
  let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return {status:"invalid"}}
- if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!orderAllowsDelivery({...row,status:"paid"},s,cart,row.owner_hash,Math.floor(Date.now()/1000)))return {status:"invalid"};
+ if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!orderAllowsDelivery({...row,status:"paid"},s,cart,row.owner_hash,Math.floor(Date.now()/1000),row.reissue))return {status:"invalid"};
  if(typeof s.payment_intent!=="string"||!/^pi_[A-Za-z0-9]+$/.test(s.payment_intent))return {status:"invalid"};
  const pi=await stripe(env,"payment_intents/"+encodeURIComponent(s.payment_intent)+"?expand%5B%5D=latest_charge");
  if(pi?.id!==s.payment_intent||pi.livemode!==true||pi.currency!=="eur"||pi.amount_received!==s.amount_total)return {status:"invalid"};
@@ -326,7 +375,7 @@ async function handleRecovery(req,env){
  if(check)return new Response(JSON.stringify({status:result.status}),{headers:{...headers,"Content-Type":"application/json; charset=utf-8"}});
  if(result.status!=="ready")return recoveryNotice(result.status);
  const {verified,s,cart,row}=result;
- if(!await ensureOrder(env,s,cart,row.owner_hash))return recoveryNotice("unavailable");
+ if(!await ensureOrder(env,s,cart,row.owner_hash,row.reissue))return recoveryNotice("unavailable");
  return response("Opening order",303,{Location:"/receipt?session_id="+encodeURIComponent(s.id),"Set-Cookie":"__Host-il_live_recovery="+token+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+Math.max(1,verified.expires-Math.floor(Date.now()/1000))});
 }
 
@@ -358,8 +407,8 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest,chargeRestriction,persistRestriction,reconcileRiskEvent,archivedTerms};
-export default {async fetch(req,env){
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest,chargeRestriction,persistRestriction,reconcileRiskEvent,archivedTerms,orderIdentityMatches,validReissueGrant,reissueGrant,buildReissueEmail,processReissue};
+export default {async scheduled(_event,env){await processReissue(env)},async fetch(req,env){
  try{
   const u=new URL(req.url);
   const ready=liveReady(env);
@@ -422,7 +471,7 @@ export default {async fetch(req,env){
    if(!owner||s.id!==id||!verifySession(s,cart,owner))return response("Payment not verified",403);
    if(u.pathname==="/download"){
     const sku=u.searchParams.get("sku")||"";
-    if(!cart.skus.includes(sku)||!await ensureOrder(env,s,cart,owner))return response("Download not authorized",403);
+    if(!cart.skus.includes(sku)||!await ensureOrder(env,s,cart,owner,recovered?.owner_hash===owner?recovered.reissue:null))return response("Download not authorized",403);
     const master=MASTER_OBJECTS[sku],p=CATALOG[sku];
     if(!master||!p||!env.LIVE_MASTERS)return response("File unavailable",503);
     const object=await env.LIVE_MASTERS.get(master.key);
@@ -431,7 +480,7 @@ export default {async fetch(req,env){
     return new Response(object.body,{headers:{...headers,"Cache-Control":"private, no-store","Content-Type":p.format==="wav"?"audio/wav":"audio/mpeg","Content-Disposition":'attachment; filename="ITCHY LEMON - '+p.title+'.'+p.format+'"',"Content-Length":String(object.size)}});
 
    }
-   let deliveryReady=false;try{deliveryReady=await ensureOrder(env,s,cart,owner)}catch{}
+   let deliveryReady=false;try{deliveryReady=await ensureOrder(env,s,cart,owner,recovered?.owner_hash===owner?recovered.reissue:null)}catch{}
    let invoice=null;
    if(typeof s.invoice==="string"&&/^in_[A-Za-z0-9]+$/.test(s.invoice)){try{invoice=await stripe(env,"invoices/"+encodeURIComponent(s.invoice))}catch{}}
    return confirmationPage(cart,s,invoice,env.LIVE_STORE_ORIGIN,deliveryReady);
