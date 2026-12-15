@@ -55,7 +55,12 @@ async function stripe(env,path,body,idempotencyKey){
  const h={Authorization:"Bearer "+env.STRIPE_TEST_KEY,"Stripe-Version":"2025-03-31.basil"};
  if(body){h["Content-Type"]="application/x-www-form-urlencoded";h["Idempotency-Key"]=idempotencyKey}
  const r=await fetch("https://api.stripe.com/v1/"+path,{method:body?"POST":"GET",headers:h,body});
- if(!r.ok)throw Error("Stripe request failed");
+ if(!r.ok){
+  const payload=await r.json().catch(()=>({})),e=payload?.error||{};
+  const safe=(v,pattern)=>typeof v==="string"&&pattern.test(v)?v:"unknown";
+  const detail={status:r.status,code:safe(e.code,/^[a-z0-9_]{1,80}$/),param:safe(e.param,/^[a-zA-Z0-9_\[\].]{1,100}$/),request:safe(r.headers.get("request-id"),/^req_[a-zA-Z0-9]{1,80}$/)};
+  throw Object.assign(new Error("Stripe request failed"),{stripeDiagnostic:detail});
+ }
  return r.json();
 }
 
@@ -93,7 +98,7 @@ export default {async fetch(req,env){
    const data=new URLSearchParams(raw);
    let cart;try{cart=validateCart(data.getAll("sku"))}catch{return response("Invalid cart",400)}
    const browser=nonce(),owner=await hash(browser);
-   const body=new URLSearchParams({mode:"payment",ui_mode:"hosted_page",origin_context:"web",integration_identifier:"hosted_web_0001","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
+   const body=new URLSearchParams({mode:"payment","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
    cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
    const s=await stripe(env,"checkout/sessions",body,owner);
    if(s.livemode!==false||s.managed_payments?.enabled!==true||!/^cs_test_[A-Za-z0-9]+$/.test(s.id||"")||new URL(s.url).origin!=="https://checkout.stripe.com")return response("Invalid test session",502);
@@ -110,5 +115,5 @@ export default {async fetch(req,env){
    return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN);
   }
   return response("Not found",404);
- }catch{return response("Checkout sandbox unavailable",503)}
+ }catch(e){if(e?.stripeDiagnostic){const d=e.stripeDiagnostic;return response("Checkout sandbox unavailable — Stripe HTTP "+d.status+"; code: "+d.code+"; param: "+d.param+"; request: "+d.request,502)}return response("Checkout sandbox unavailable — Worker error",503)}
 }};
