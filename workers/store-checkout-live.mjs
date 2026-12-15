@@ -94,9 +94,24 @@ function chargeAllowsDelivery(pi,session){
 function orderAllowsDelivery(row,session,cart,owner,now){
  return row?.mode==="live"&&row.status==="paid"&&row.currency==="eur"&&row.payment_intent_id===session.payment_intent&&row.session_id===session.id&&row.owner_hash===owner&&row.skus===cart.skus.join(",")&&row.total_cents===cart.total&&Number.isSafeInteger(row.expires_at)&&row.expires_at>now&&row.paid_at<=now&&row.expires_at-row.paid_at<=86400;
 }
+function chargeRestriction(pi,s){
+ if(pi?.id!==s.payment_intent||pi.livemode!==true||pi.currency!=="eur"||pi.amount_received!==s.amount_total)return null;
+ const ch=pi.latest_charge;
+ if(ch?.refunded===true&&ch.amount_refunded===s.amount_total)return "refunded";
+ if(ch?.disputed===true)return "disputed";
+ if(Number.isSafeInteger(ch?.amount_refunded)&&ch.amount_refunded>0)return "revoked";
+ return null;
+}
+async function persistRestriction(db,piId,status){
+ if(!["refunded","disputed","revoked"].includes(status))return;
+ // Never restore access automatically; full refunds supersede lesser restrictions.
+ await db.prepare("UPDATE live_orders SET status=?,updated_at=? WHERE payment_intent_id=? AND (status='paid' OR (status IN ('disputed','revoked') AND ?='refunded'))").bind(status,Math.floor(Date.now()/1000),piId,status).run();
+}
 async function currentCharge(env,s){
  if(typeof s.payment_intent!=="string"||!/^pi_[A-Za-z0-9]+$/.test(s.payment_intent))return false;
  const pi=await stripe(env,"payment_intents/"+encodeURIComponent(s.payment_intent)+"?expand%5B%5D=latest_charge");
+ const restriction=chargeRestriction(pi,s);
+ if(restriction)await persistRestriction(env.LIVE_ORDERS,s.payment_intent,restriction);
  return chargeAllowsDelivery(pi,s);
 }
 // Validate the full Stripe product list, not just totals or client-controlled fields.
@@ -126,6 +141,31 @@ async function ensureOrder(env,s,cart,owner){
 }
 
 const WEBHOOK_EVENTS=new Set(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed"]);
+const RISK_EVENTS=new Set(["charge.refunded","charge.dispute.created","charge.dispute.updated","charge.dispute.closed","charge.dispute.funds_withdrawn","charge.dispute.funds_reinstated"]);
+async function reconcileRiskEvent(env,evt){
+ const db=env.LIVE_ORDERS,snapshot=evt.data?.object;
+ let piId=snapshot?.payment_intent;
+ if(!piId&&/^ch_[A-Za-z0-9]+$/.test(snapshot?.charge||"")){
+  const charge=await stripe(env,"charges/"+encodeURIComponent(snapshot.charge));
+  if(charge?.livemode!==true||charge.id!==snapshot.charge)return response("Invalid charge",400);
+  piId=charge.payment_intent;
+ }
+ if(typeof piId!=="string"||!/^pi_[A-Za-z0-9]+$/.test(piId))return response("Ignored unrelated payment",200);
+ const row=await db.prepare("SELECT * FROM live_orders WHERE payment_intent_id=?").bind(piId).first();
+ if(!row)return response("Ignored unknown order; current charge checked at fulfillment",200);
+ if(row.mode!=="live"||row.currency!=="eur")return response("Order mismatch",400);
+ const seen=await db.prepare("SELECT event_id FROM live_webhook_events WHERE event_id=?").bind(evt.id).first();
+ if(seen)return response("Already processed",200);
+ const pi=await stripe(env,"payment_intents/"+encodeURIComponent(piId)+"?expand%5B%5D=latest_charge");
+ const expected={payment_intent:piId,amount_total:row.total_cents};
+ if(pi?.id!==piId||pi.livemode!==true||pi.currency!=="eur"||pi.amount_received!==row.total_cents)return response("Payment mismatch",400);
+ const status=chargeRestriction(pi,expected);
+ if(status)await persistRestriction(db,piId,status);
+ // A resolved dispute or changed charge never silently reopens a previously restricted order.
+ const updated=await db.prepare("SELECT * FROM live_orders WHERE payment_intent_id=?").bind(piId).first();
+ await db.prepare("INSERT OR IGNORE INTO live_webhook_events(event_id,session_id,event_type,processed_at,outcome) VALUES(?,?,?,?,?)").bind(evt.id,row.session_id,evt.type,Math.floor(Date.now()/1000),updated?.status||"unavailable").run();
+ return response("Processed",200);
+}
 async function verifyWebhookSignature(raw,signature,secret,now=Math.floor(Date.now()/1000)){
  if(!/^whsec_[A-Za-z0-9]+$/.test(secret||"")||!signature||signature.length>4096)return false;
  const fields=signature.split(",").map(x=>x.trim());
@@ -148,6 +188,7 @@ async function handleWebhook(req,env){
  if(!await verifyWebhookSignature(raw,req.headers.get("Stripe-Signature"),env.STRIPE_WEBHOOK_SECRET))return response("Invalid signature",400);
  let evt;try{evt=JSON.parse(new TextDecoder().decode(raw))}catch{return response("Invalid event",400)}
  if(evt?.livemode!==true||!/^evt_[A-Za-z0-9]+$/.test(evt.id||""))return response("Invalid event mode",400);
+ if(RISK_EVENTS.has(evt.type))return await reconcileRiskEvent(env,evt);
  if(!WEBHOOK_EVENTS.has(evt.type))return response("Ignored",200);
  const snapshot=evt.data?.object,id=snapshot?.id;
  if(snapshot?.metadata?.purpose!=="itchy-lemon-store-live"||!snapshot?.metadata?.owner)return response("Ignored unrelated checkout",200);
@@ -239,12 +280,14 @@ async function recoveryStatus(env,token){
  const row=await recoveredOrder(env,token,verified.id);if(!row)return {status:"invalid"};
  const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(verified.id));
  let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return {status:"invalid"}}
- if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!orderAllowsDelivery(row,s,cart,row.owner_hash,Math.floor(Date.now()/1000)))return {status:"invalid"};
+ if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!orderAllowsDelivery({...row,status:"paid"},s,cart,row.owner_hash,Math.floor(Date.now()/1000)))return {status:"invalid"};
  if(typeof s.payment_intent!=="string"||!/^pi_[A-Za-z0-9]+$/.test(s.payment_intent))return {status:"invalid"};
  const pi=await stripe(env,"payment_intents/"+encodeURIComponent(s.payment_intent)+"?expand%5B%5D=latest_charge");
  if(pi?.id!==s.payment_intent||pi.livemode!==true||pi.currency!=="eur"||pi.amount_received!==s.amount_total)return {status:"invalid"};
- if(pi.latest_charge?.refunded===true&&pi.latest_charge?.amount_refunded===s.amount_total)return {status:"refunded"};
- if(!chargeAllowsDelivery(pi,s)||env.LIVE_DELIVERY_ENABLED!=="true")return {status:"unavailable"};
+ const restriction=chargeRestriction(pi,s);
+ if(restriction)await persistRestriction(env.LIVE_ORDERS,s.payment_intent,restriction);
+ if(restriction==="refunded"||row.status==="refunded")return {status:"refunded"};
+ if(restriction||row.status!=="paid"||!chargeAllowsDelivery(pi,s)||env.LIVE_DELIVERY_ENABLED!=="true")return {status:"unavailable"};
  return {status:"ready",verified,s,cart,row};
 }
 const RECOVERY_MESSAGES={
@@ -303,7 +346,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest,chargeRestriction,persistRestriction,reconcileRiskEvent};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
