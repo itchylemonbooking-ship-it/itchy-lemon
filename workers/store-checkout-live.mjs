@@ -301,9 +301,13 @@ async function maybeSendOrderEmail(env,s,cart,owner){
  await db.prepare("UPDATE live_email_outbox SET status='sent',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
 }
 // Only a trusted, audited D1 queue can initiate support reissues; no public admin route.
-function buildReissueEmail(link,expires){
- const deadline=new Date(expires*1000).toISOString();
- return {subject:"Itchy Lemon | Your renewed order access",text:"Your existing order access has been renewed. No new purchase was made.\n"+link+"\nAccess expires: "+deadline+" (UTC).\nProduct support: https://itchylemon.com/connect/",html:'<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Your renewed order access</h1><p>No new purchase was made.</p><p><a style="color:#d8ff3e" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access expires: '+escapeHtml(deadline)+' (UTC).</p><p><a style="color:#d8ff3e" href="https://itchylemon.com/connect/">Product support</a></p></div>'};
+function buildReissueEmail(link,expires,session,terms,consent){
+ if(!terms?.content||terms.version!==session?.metadata?.terms_version||consent?.terms_version!==terms.version||consent.immediate_delivery!==1||consent.withdrawal_ack!==1||!Number.isSafeInteger(consent.accepted_at)||consent.accepted_at<terms.approved_at)throw Error("Missing durable terms or consent");
+ const deadline=new Date(expires*1000).toISOString(),accepted=new Date(consent.accepted_at*1000).toISOString();
+ const acknowledgement="You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity.";
+ const text=["Your existing order access has been renewed. No new purchase was made.","",link,"Access expires: "+deadline+" (UTC).","",acknowledgement,"Terms version: "+terms.version,"Consent recorded (UTC): "+accepted,"","Sales and licence terms accepted ("+terms.version+"):",terms.content,"","Product support: https://itchylemon.com/connect/"].join("\n");
+ const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Your renewed order access</h1><p>No new purchase was made.</p><p><a style="color:#d8ff3e" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access expires: '+escapeHtml(deadline)+' (UTC).</p><p>'+escapeHtml(acknowledgement)+'</p><p>Terms version: '+escapeHtml(terms.version)+'</p><p>Consent recorded (UTC): '+escapeHtml(accepted)+'</p><h2>Sales and licence terms accepted</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(terms.content)+'</p><p><a style="color:#d8ff3e" href="https://itchylemon.com/connect/">Product support</a></p></div>';
+ return {subject:"Itchy Lemon | Your renewed order access",text,html};
 }
 async function processReissue(env){
  if(env.LIVE_REISSUE_ENABLED!=="true"||!liveServiceReady(env))return;
@@ -323,7 +327,8 @@ async function processReissue(env){
  if(!verifySession(session,cart,row.owner_hash)||!orderIdentityMatches(row,session,cart,row.owner_hash,now)||typeof recipient!=="string"||recipient.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){await reject();return}
  const attempt=await db.prepare("SELECT * FROM live_checkout_attempts WHERE owner_hash=?").bind(row.owner_hash).first();
  const consent=await db.prepare("SELECT * FROM live_checkout_consents WHERE owner_hash=?").bind(row.owner_hash).first();
- if(!attempt||attempt.session_id!==session.id||attempt.skus!==row.skus||attempt.total_cents!==row.total_cents||!consent||consent.terms_version!==session.metadata?.terms_version||consent.immediate_delivery!==1||consent.withdrawal_ack!==1||!await archivedTerms(db,consent.terms_version)){await reject();return}
+ const terms=consent?await archivedTerms(db,consent.terms_version):null;
+ if(!attempt||attempt.session_id!==session.id||attempt.skus!==row.skus||attempt.total_cents!==row.total_cents||!consent||consent.terms_version!==session.metadata?.terms_version||consent.immediate_delivery!==1||consent.withdrawal_ack!==1||!terms||!Number.isSafeInteger(consent.accepted_at)||consent.accepted_at<terms.approved_at||consent.accepted_at>now){await reject();return}
  const items=await stripe(env,"checkout/sessions/"+encodeURIComponent(session.id)+"/line_items?limit=100&expand%5B%5D=data.price.product");
  if(!verifyLineItems(items,cart)||!await currentCharge(env,session)){await reject();return}
  const issued=Math.floor(Date.now()/1000),expires=issued+86400;
@@ -332,7 +337,7 @@ async function processReissue(env){
  if(claim.meta?.changes!==1)return;
  try{
   const token=await createRecoveryToken(session.id,expires,env.STORE_RECOVERY_SECRET);
-  const message=buildReissueEmail(env.CHECKOUT_ORIGIN+"/recover#"+token,expires);
+  const message=buildReissueEmail(env.CHECKOUT_ORIGIN+"/recover#"+token,expires,session,terms,consent);
   await env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to:recipient,...message});
  }catch{await db.prepare("UPDATE live_reissue_grants SET status='failed_or_unknown',updated_at=? WHERE request_id=? AND status='sending'").bind(Math.floor(Date.now()/1000),q.request_id).run();return}
  await db.prepare("UPDATE live_reissue_grants SET status='sent',updated_at=? WHERE request_id=? AND status='sending'").bind(Math.floor(Date.now()/1000),q.request_id).run();
