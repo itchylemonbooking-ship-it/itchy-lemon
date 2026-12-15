@@ -223,9 +223,33 @@ async function handleRecovery(req,env){
 }
 
 
-const MASTER_PILOT_SESSION="cs_test_a0RCy0SODivJxvY0LKre1KFWlyEW566evjbdKvqc8P3SiC1OraB600deTT";
+const MASTER_PILOT_SESSION="cs_test_b0oPmQgrhDVAMfK4Icv7v8djyOc4bHO0GmTonKWo7iSwfKzGGiVOVsykcO";
+const COMPLETED_MP3_PILOT="cs_test_a0RCy0SODivJxvY0LKre1KFWlyEW566evjbdKvqc8P3SiC1OraB600deTT";
 function masterPilotAllowed(env,s,recovered,cart,owner){
- return env.MASTER_PILOT_ENABLED==="true"&&!!env.MASTER_PILOT&&s?.id===MASTER_PILOT_SESSION&&s.livemode===false&&s.customer_details?.email?.trim().toLowerCase()===env.TEST_EMAIL_RECIPIENT?.trim().toLowerCase()&&!!env.TEST_EMAIL_RECIPIENT&&cart.skus.length===1&&cart.skus[0]==="inmyveins:mp3"&&recovered?.owner_hash===owner&&orderAllowsDelivery(recovered,s,cart,owner,Math.floor(Date.now()/1000));
+ return env.MASTER_PILOT_ENABLED==="true"&&!!env.MASTER_PILOT&&s?.id===MASTER_PILOT_SESSION&&s.livemode===false&&s.customer_details?.email?.trim().toLowerCase()===env.TEST_EMAIL_RECIPIENT?.trim().toLowerCase()&&!!env.TEST_EMAIL_RECIPIENT&&cart.skus.join(",")==="inmyveins:mp3,wideopen:wav"&&recovered?.owner_hash===owner&&orderAllowsDelivery(recovered,s,cart,owner,Math.floor(Date.now()/1000));
+}
+
+
+async function handleWavPilotEmail(req,env){
+ if(env.MASTER_PILOT_ENABLED!=="true"||!recoveryEnabled(env)||!env.STORE_EMAIL)return response("Pilot disabled",503);
+ const token=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_recovery=(cs_test_[A-Za-z0-9]+\.[0-9]{1,12}\.[a-f0-9]{64})(?:;|$)/)?.[1];
+ const authorized=token?await recoveredOrder(env,token,COMPLETED_MP3_PILOT):null;
+ if(!authorized)return response("Open your previous MP3 order from its original email first, then return here.",403);
+ if(req.method==="GET"){
+  return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — WAV pilot</title><body style="background:#101010;color:#f5f5f5;font:16px system-ui;padding:32px"><h1 style="color:#d8ff3e">ITCHY LEMON</h1><p>Recover your previously paid WIDE OPEN WAV test order. No new payment.</p><form method="post" action="/wav-pilot"><button style="background:#d8ff3e;color:#101010;padding:12px;border:0;font-weight:bold">SEND EXISTING ORDER EMAIL</button></form></body></html>',{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+ }
+ if(req.method!=="POST"||req.headers.get("Origin")!==env.CHECKOUT_ORIGIN)return response("Forbidden",403);
+ const source=await stripe(env,"checkout/sessions/"+COMPLETED_MP3_PILOT);
+ const target=await stripe(env,"checkout/sessions/"+MASTER_PILOT_SESSION);
+ const expected=env.TEST_EMAIL_RECIPIENT?.trim().toLowerCase();
+ if(!expected||source.id!==COMPLETED_MP3_PILOT||target.id!==MASTER_PILOT_SESSION||source.customer_details?.email?.trim().toLowerCase()!==expected||target.customer_details?.email?.trim().toLowerCase()!==expected)return response("Pilot not authorized",403);
+ const sourceCart=validateCart(source.metadata?.skus?.split(",")),cart=validateCart(target.metadata?.skus?.split(","));
+ if(!verifySession(source,sourceCart,authorized.owner_hash)||!await currentCharge(env,source)||cart.skus.join(",")!=="inmyveins:mp3,wideopen:wav")return response("Pilot not authorized",403);
+ const row=await env.TEST_ORDERS.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(MASTER_PILOT_SESSION).first();
+ if(!row||!verifySession(target,cart,row.owner_hash)||!await currentCharge(env,target)||!orderAllowsDelivery(row,target,cart,row.owner_hash,Math.floor(Date.now()/1000)))return response("Pilot not authorized",403);
+ await maybeSendOrderEmail(env,target,cart,row.owner_hash);
+ const sent=await env.TEST_ORDERS.prepare("SELECT status FROM sandbox_email_outbox WHERE session_id=?").bind(MASTER_PILOT_SESSION).first();
+ return response(sent?.status==="sent"?"Existing order email sent. Open it to download WIDE OPEN WAV. No new payment.":"Email delivery not confirmed. No new payment.",sent?.status==="sent"?200:503);
 }
 
 function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false,pilotReady=false){
@@ -234,7 +258,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false,p
  const items=cart.skus.map(sku=>{const p=CATALOG[sku];return "<li>"+escapeHtml(p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents))+"</li>"}).join("");
  const links=invoiceLinks(invoice,session).map(([label,url])=>'<p><a rel="noreferrer" href="'+escapeHtml(url)+'">'+escapeHtml(label)+'</a></p>').join("");
  const downloads=deliveryReady?'<h2>Test downloads</h2><p>These are sample text files only, not commercial audio.</p>'+cart.skus.map(sku=>'<p><a href="/download?session_id='+encodeURIComponent(session.id)+'&amp;sku='+encodeURIComponent(sku)+'">Download '+escapeHtml(CATALOG[sku].title+" — "+CATALOG[sku].format.toUpperCase())+' (TEST)</a></p>').join(""):'<p>Test downloads are not available yet. Refresh to check again.</p>';
- const pilot=pilotReady?'<h2>Private master test</h2><p>Artist-only test: original MP3, no real charge.</p><p><a href="/master-test?session_id='+encodeURIComponent(session.id)+'&amp;sku=inmyveins%3Amp3">Download IN MY VEINS — actual MP3</a></p>':"";
+ const pilot=pilotReady?'<h2>Private master test</h2><p>Artist-only test: original WAV, no real charge.</p><p><a href="/master-test?session_id='+encodeURIComponent(session.id)+'&amp;sku=wideopen%3Awav">Download WIDE OPEN — actual WAV</a></p>':"";
  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+downloads+pilot+'<p>No real money was charged. Commercial audio delivery to customers is not enabled.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
@@ -252,6 +276,7 @@ export default {async fetch(req,env){
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
   if(u.pathname==="/recover")return await handleRecovery(req,env);
+  if(u.pathname==="/wav-pilot")return await handleWavPilotEmail(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
    if(req.headers.get("Origin")!==env.STORE_PREVIEW_ORIGIN)return response("Forbidden",403);
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
@@ -280,8 +305,8 @@ export default {async fetch(req,env){
    const owner=browserOwner===s.metadata?.owner?browserOwner:recovered?.owner_hash;
    if(!owner||s.id!==id||!verifySession(s,cart,owner))return response("Payment not verified",403);
    if(u.pathname==="/master-test"){
-    if(u.searchParams.get("sku")!=="inmyveins:mp3"||!masterPilotAllowed(env,s,recovered,cart,owner)||!await ensureOrder(env,s,cart,owner))return response("Private test not authorized",403);
-    return await env.MASTER_PILOT.fetch("https://private-master.invalid/pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:id,sku:"inmyveins:mp3",owner})});
+    if(u.searchParams.get("sku")!=="wideopen:wav"||!masterPilotAllowed(env,s,recovered,cart,owner)||!await ensureOrder(env,s,cart,owner))return response("Private test not authorized",403);
+    return await env.MASTER_PILOT.fetch("https://private-master.invalid/pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:id,sku:"wideopen:wav",owner})});
    }
    if(u.pathname==="/download"){
     const sku=u.searchParams.get("sku")||"";
