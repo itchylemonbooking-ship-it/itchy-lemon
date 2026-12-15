@@ -170,7 +170,7 @@ export default {async fetch(req,env){
   if(!ready)return response("Checkout sandbox disabled",503);
   // Only an explicitly configured HTTPS sandbox origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
-  if(u.pathname==="/webhook"&&req.method==="POST")return handleWebhook(req,env);
+  if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
    if(req.headers.get("Origin")!==env.STORE_PREVIEW_ORIGIN)return response("Forbidden",403);
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
