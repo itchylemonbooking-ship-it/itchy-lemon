@@ -1,8 +1,10 @@
 // LIVE STORE candidate — staged only. Do not enable until release checklist is approved.
 const MASTER_OBJECTS=Object.freeze({"amsterdam:mp3":{"key":"mp3/ITCHY LEMON - AMSTERDAM (Original Mix).mp3","size":15886755,"etag":"dd0f03d8e0b1577f5fde519067c5cb53"},"blasted:mp3":{"key":"mp3/ITCHY LEMON - BLASTED (Original Mix).mp3","size":13598036,"etag":"ce400ebf200d587b9d59044124243946"},"inmyveins:mp3":{"key":"mp3/ITCHY LEMON - IN MY VEINS (Original Mix).mp3","size":17450866,"etag":"513b09a5b57520adda39f16b359d2ab1"},"wideopen:mp3":{"key":"mp3/ITCHY LEMON - WIDE OPEN (Original Mix).mp3","size":18946963,"etag":"00a92f668d6d9694fba99decae0a0142"},"amsterdam:wav":{"key":"wav/ITCHY LEMON - AMSTERDAM (Original Mix).wav","size":103570666,"etag":"8c2731cdb14d66e35ac732022061aee3"},"blasted:wav":{"key":"wav/ITCHY LEMON - BLASTED (Original Mix).wav","size":88021032,"etag":"94de715f10fca7c71c2bb2e5ffcc5d5b"},"inmyveins:wav":{"key":"wav/ITCHY LEMON - IN MY VEINS (Original Mix).wav","size":112509274,"etag":"dbb11d1bef4e2b65d9b5ad3ce462339e"},"wideopen:wav":{"key":"wav/ITCHY LEMON - WIDE OPEN (Original Mix).wav","size":121601636,"etag":"b167ea1e9b023713371d881c8b943e4e"}});
-function liveReady(env){
- return env.LIVE_CHECKOUT_ENABLED==="true"&&env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^sk_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&!!env.STORE_EMAIL;
+function liveServiceReady(env){
+ return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^sk_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&!!env.STORE_EMAIL;
 }
+
+function liveReady(env){return env.LIVE_CHECKOUT_ENABLED==="true"&&liveServiceReady(env)}
 
 const CATALOG = Object.freeze({
   "amsterdam:mp3": {
@@ -168,8 +170,7 @@ async function handleWebhook(req,env){
  return response("Processed",200);
 }
 
-/* Transactional recovery, sandbox only. Requires separately provisioned email binding,
-   verified test recipient, and random 256-bit recovery secret. Disabled by default. */
+/* Transactional recovery for live orders only. Uses separately provisioned bindings and a dedicated random recovery secret. */
 const recoveryKey=async secret=>crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
 const recoveryEnabled=env=>env.LIVE_EMAIL_ENABLED==="true"&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&!!env.LIVE_ORDERS;
 const tokenHex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
@@ -197,8 +198,8 @@ async function recoveredOrder(env,token,id){
 }
 function buildOrderEmail(cart,session,link){
  const rows=cart.skus.map(sku=>{const p=CATALOG[sku];return p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents)});
- const text=["Thank you for supporting Itchy Lemon.","","Your order is confirmed:",...rows,"","Total: "+euro(cart.total),"","Access your order, Stripe invoice and downloads: "+link,"","The link expires 24 hours after order confirmation. Keep a local copy of the files.","","ITCHY LEMON"].join("\n");
- const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Thank you for supporting Itchy Lemon.</h1><p>Your order is confirmed.</p><ul>'+rows.map(v=>"<li>"+escapeHtml(v)+"</li>").join("")+'</ul><p><strong>Total: '+escapeHtml(euro(cart.total))+'</strong></p><p><a style="display:inline-block;background:#d8ff3e;color:#101010;padding:12px 20px;text-decoration:none;font-weight:bold" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access your Stripe invoice and downloads within 24 hours of order confirmation.</p><p>Keep a local copy of your purchased files.</p></div>';
+ const text=["Thank you for supporting Itchy Lemon.","","Your order is confirmed:",...rows,"","Total: "+euro(cart.total),"","Access your order, Stripe invoice and downloads: "+link,"","The link expires 24 hours after order confirmation. Keep a local copy of the files.","","You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity. Terms version: "+session.metadata?.terms_version,"","Product support: https://itchylemon.com/connect/","","ITCHY LEMON"].join("\n");
+ const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Thank you for supporting Itchy Lemon.</h1><p>Your order is confirmed.</p><ul>'+rows.map(v=>"<li>"+escapeHtml(v)+"</li>").join("")+'</ul><p><strong>Total: '+escapeHtml(euro(cart.total))+'</strong></p><p><a style="display:inline-block;background:#d8ff3e;color:#101010;padding:12px 20px;text-decoration:none;font-weight:bold" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access your Stripe invoice and downloads within 24 hours of order confirmation.</p><p>Keep a local copy of your purchased files.</p><p>You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity. Terms version: '+escapeHtml(session.metadata?.terms_version||"")+'</p><p><a style="color:#d8ff3e" href="https://itchylemon.com/connect/">Product support</a></p></div>';
  return {subject:"Itchy Lemon | Your order confirmation",text,html};
 }
 async function maybeSendOrderEmail(env,s,cart,owner){
@@ -292,7 +293,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,verifyLineItems};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -300,12 +301,13 @@ export default {async fetch(req,env){
   if(u.pathname==="/status"&&req.method==="GET"&&u.origin===env.CHECKOUT_ORIGIN&&req.headers.get("Origin")===env.LIVE_STORE_ORIGIN){
    return new Response(JSON.stringify({ready}),{headers:{...headers,"Content-Type":"application/json","Access-Control-Allow-Origin":env.LIVE_STORE_ORIGIN,"Vary":"Origin"}});
   }
-  if(!ready)return response("Store unavailable",503);
+  if(!liveServiceReady(env))return response("Store unavailable",503);
   // Only an explicitly configured HTTPS live origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
   if(u.pathname==="/recover"||u.pathname==="/recover/check")return await handleRecovery(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
+   if(!ready)return response("New orders are temporarily unavailable",503);
    if(req.headers.get("Origin")!==env.LIVE_STORE_ORIGIN)return response("Forbidden",403);
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
    const raw=await req.text();if(raw.length>1024)return response("Invalid cart",400);
