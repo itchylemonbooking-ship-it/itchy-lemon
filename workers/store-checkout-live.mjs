@@ -125,6 +125,13 @@ function verifyLineItems(list,cart){
  }
  return seen.size===cart.skus.length;
 }
+// The archive is independent of the current configured version: paid orders retain the exact terms accepted.
+async function archivedTerms(db,version){
+ if(typeof version!=="string"||!/^[A-Za-z0-9._-]{1,64}$/.test(version)||!db)return null;
+ const row=await db.prepare("SELECT version,content,content_sha256,approved_at FROM live_terms_versions WHERE version=?").bind(version).first();
+ if(row?.version!==version||typeof row.content!=="string"||!row.content.trim()||row.content.length>50000||!Number.isSafeInteger(row.approved_at)||row.approved_at<=0||row.approved_at>Math.floor(Date.now()/1000)||!(/^[a-f0-9]{64}$/.test(row.content_sha256||""))||await hash(row.content)!==row.content_sha256)return null;
+ return row;
+}
 async function ensureOrder(env,s,cart,owner){
  const now=Math.floor(Date.now()/1000),db=env.LIVE_ORDERS;
  if(!db||env.LIVE_DELIVERY_ENABLED!=="true"||!verifySession(s,cart,owner)||!await currentCharge(env,s))return false;
@@ -247,10 +254,12 @@ async function recoveredOrder(env,token,id){
  if(row?.mode!=="live"||row.expires_at!==verified.expires||!/^[a-f0-9]{64}$/.test(row.owner_hash||""))return null;
  return row;
 }
-function buildOrderEmail(cart,session,link){
+function buildOrderEmail(cart,session,link,terms,consent){
+ if(!terms?.content||terms.version!==session.metadata?.terms_version||consent?.terms_version!==terms.version||consent.immediate_delivery!==1||consent.withdrawal_ack!==1||!Number.isSafeInteger(consent.accepted_at)||consent.accepted_at<terms.approved_at)throw Error("Missing durable terms or consent");
+ const accepted=new Date(consent.accepted_at*1000).toISOString();
  const rows=cart.skus.map(sku=>{const p=CATALOG[sku];return p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents)});
- const text=["Thank you for supporting Itchy Lemon.","","Your order is confirmed:",...rows,"","Total: "+euro(cart.total),"","Access your order, Stripe invoice and downloads: "+link,"","The link expires 24 hours after order confirmation. Keep a local copy of the files.","","You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity. Terms version: "+session.metadata?.terms_version,"","Product support: https://itchylemon.com/connect/","","ITCHY LEMON"].join("\n");
- const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Thank you for supporting Itchy Lemon.</h1><p>Your order is confirmed.</p><ul>'+rows.map(v=>"<li>"+escapeHtml(v)+"</li>").join("")+'</ul><p><strong>Total: '+escapeHtml(euro(cart.total))+'</strong></p><p><a style="display:inline-block;background:#d8ff3e;color:#101010;padding:12px 20px;text-decoration:none;font-weight:bold" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access your Stripe invoice and downloads within 24 hours of order confirmation.</p><p>Keep a local copy of your purchased files.</p><p>You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity. Terms version: '+escapeHtml(session.metadata?.terms_version||"")+'</p><p><a style="color:#d8ff3e" href="https://itchylemon.com/connect/">Product support</a></p></div>';
+ const text=["Thank you for supporting Itchy Lemon.","","Your order is confirmed:",...rows,"","Total: "+euro(cart.total),"","Access your order, Stripe invoice and downloads: "+link,"","The link expires 24 hours after order confirmation. Keep a local copy of the files.","","You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity. Terms version: "+session.metadata?.terms_version,"","Consent recorded (UTC): "+accepted,"","Sales and licence terms accepted ("+terms.version+"):",terms.content,"","Product support: https://itchylemon.com/connect/","","ITCHY LEMON"].join("\n");
+ const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Thank you for supporting Itchy Lemon.</h1><p>Your order is confirmed.</p><ul>'+rows.map(v=>"<li>"+escapeHtml(v)+"</li>").join("")+'</ul><p><strong>Total: '+escapeHtml(euro(cart.total))+'</strong></p><p><a style="display:inline-block;background:#d8ff3e;color:#101010;padding:12px 20px;text-decoration:none;font-weight:bold" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access your Stripe invoice and downloads within 24 hours of order confirmation.</p><p>Keep a local copy of your purchased files.</p><p>You requested immediate supply of the digital content and acknowledged that the right of withdrawal is lost once supply begins. This does not affect your statutory rights in case of non-conformity. Terms version: '+escapeHtml(session.metadata?.terms_version||"")+'</p><p>Consent recorded (UTC): '+escapeHtml(accepted)+'</p><h2>Sales and licence terms accepted</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(terms.content)+'</p><p><a style="color:#d8ff3e" href="https://itchylemon.com/connect/">Product support</a></p></div>';
  return {subject:"Itchy Lemon | Your order confirmation",text,html};
 }
 async function maybeSendOrderEmail(env,s,cart,owner){
@@ -261,7 +270,10 @@ async function maybeSendOrderEmail(env,s,cart,owner){
  if(!orderAllowsDelivery(row,s,cart,owner,Math.floor(Date.now()/1000))||!await currentCharge(env,s))return;
  const token=await createRecoveryToken(s.id,row.expires_at,env.STORE_RECOVERY_SECRET);
  const link=env.CHECKOUT_ORIGIN+"/recover#"+token;
- const message=buildOrderEmail(cart,s,link);
+ const terms=await archivedTerms(db,s.metadata?.terms_version);
+ const consent=await db.prepare("SELECT * FROM live_checkout_consents WHERE owner_hash=?").bind(owner).first();
+ if(!terms||!consent)return;
+ const message=buildOrderEmail(cart,s,link,terms,consent);
  // At-most-one send attempt per live order. An ambiguous send outcome requires manual reconciliation, not blind retry.
  const claim=await db.prepare("INSERT OR IGNORE INTO live_email_outbox(session_id,status,updated_at) VALUES(?,'sending',?)").bind(s.id,Math.floor(Date.now()/1000)).run();
  if(claim.meta?.changes!==1)return;
@@ -291,20 +303,20 @@ async function recoveryStatus(env,token){
  return {status:"ready",verified,s,cart,row};
 }
 const RECOVERY_MESSAGES={
- invalid:["LINK UNAVAILABLE","This order link is invalid or has expired."],
+ invalid:["LINK UNAVAILABLE","This order link is invalid or has expired. Contact product support for help; you do not need to purchase again for a delivery problem."],
  refunded:["ORDER REFUNDED","Your order has been refunded. Downloads are no longer available."],
  unavailable:["ORDER UNAVAILABLE","Your downloads are currently unavailable. Please contact support if you need assistance."]
 };
 function recoveryNotice(status){
  const [title,message]=RECOVERY_MESSAGES[status]||RECOVERY_MESSAGES.unavailable;
- return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Order status</title><body style="background:#101010;color:#f5f5f5;font:16px system-ui;padding:32px"><main style="max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919"><small style="color:#d8ff3e">ITCHY LEMON</small><h1>'+title+'</h1><p>'+message+'</p></main></body></html>',{status:403,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}});
+ return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Order status</title><body style="background:#101010;color:#f5f5f5;font:16px system-ui;padding:32px"><main style="max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919"><small style="color:#d8ff3e">ITCHY LEMON</small><h1>'+title+'</h1><p>'+message+'</p><p><a href="https://itchylemon.com/connect/" style="color:#d8ff3e" rel="noreferrer">Product support</a></p></main></body></html>',{status:403,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}});
 }
 async function handleRecovery(req,env){
  if(!recoveryEnabled(env))return response("Recovery unavailable",503);
  const check=new URL(req.url).pathname==="/recover/check";
  if(req.method==="GET"&&!check){
   const scriptNonce=nonce();
-  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Open order</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}small,h1{color:#d8ff3e}button{background:#d8ff3e;color:#101010;border:0;padding:12px 20px;font-weight:bold;cursor:pointer}[hidden]{display:none!important}</style></head><body><main><small>ITCHY LEMON</small><h1 id="heading">CHECKING YOUR ORDER</h1><p id="message" role="status" aria-live="polite">Please wait while we verify your order.</p><form method="post" action="/recover" hidden id="form"><input type="hidden" name="token" id="token"><button id="open" disabled>OPEN ORDER</button></form><noscript>JavaScript is required to verify this order securely.</noscript></main><script nonce="'+scriptNonce+'">const token=location.hash.slice(1),form=document.getElementById("form"),button=document.getElementById("open"),heading=document.getElementById("heading"),message=document.getElementById("message");const messages='+JSON.stringify(RECOVERY_MESSAGES)+';function show(status){const copy=messages[status]||messages.unavailable;heading.textContent=copy[0];message.textContent=copy[1];form.hidden=true;button.disabled=true;}async function check(){form.hidden=true;button.disabled=true;if(!/^cs_live_[A-Za-z0-9]+\\.[0-9]{1,12}\\.[a-f0-9]{64}$/.test(token)){show("invalid");return;}try{const r=await fetch("/recover/check",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),cache:"no-store",credentials:"same-origin"});if(!r.ok){show("unavailable");return;}const result=await r.json();if(result.status!=="ready"){show(result.status);return;}heading.textContent="YOUR ORDER IS READY";message.textContent="Open your order, invoice and downloads.";document.getElementById("token").value=token;form.hidden=false;button.disabled=false;}catch{show("unavailable");}}form.addEventListener("submit",()=>{button.disabled=true;history.replaceState(null,"",location.pathname)});check();window.addEventListener("pageshow",e=>{if(e.persisted)check()});</script></body></html>';
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Open order</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}small,h1{color:#d8ff3e}button{background:#d8ff3e;color:#101010;border:0;padding:12px 20px;font-weight:bold;cursor:pointer}[hidden]{display:none!important}</style></head><body><main><small>ITCHY LEMON</small><h1 id="heading">CHECKING YOUR ORDER</h1><p id="message" role="status" aria-live="polite">Please wait while we verify your order.</p><form method="post" action="/recover" hidden id="form"><input type="hidden" name="token" id="token"><button id="open" disabled>OPEN ORDER</button></form><p><a href="https://itchylemon.com/connect/" style="color:#d8ff3e" rel="noreferrer">Product support</a></p><noscript>JavaScript is required to verify this order securely.</noscript></main><script nonce="'+scriptNonce+'">const token=location.hash.slice(1),form=document.getElementById("form"),button=document.getElementById("open"),heading=document.getElementById("heading"),message=document.getElementById("message");const messages='+JSON.stringify(RECOVERY_MESSAGES)+';function show(status){const copy=messages[status]||messages.unavailable;heading.textContent=copy[0];message.textContent=copy[1];form.hidden=true;button.disabled=true;}async function check(){form.hidden=true;button.disabled=true;if(!/^cs_live_[A-Za-z0-9]+\\.[0-9]{1,12}\\.[a-f0-9]{64}$/.test(token)){show("invalid");return;}try{const r=await fetch("/recover/check",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),cache:"no-store",credentials:"same-origin"});if(!r.ok){show("unavailable");return;}const result=await r.json();if(result.status!=="ready"){show(result.status);return;}heading.textContent="YOUR ORDER IS READY";message.textContent="Open your order, invoice and downloads.";document.getElementById("token").value=token;form.hidden=false;button.disabled=false;}catch{show("unavailable");}}form.addEventListener("submit",()=>{button.disabled=true;history.replaceState(null,"",location.pathname)});check();window.addEventListener("pageshow",e=>{if(e.persisted)check()});</script></body></html>';
   return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
  }
  if(req.method!=="POST"||req.headers.get("Origin")!==env.CHECKOUT_ORIGIN||!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Forbidden",403);
@@ -346,7 +358,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest,chargeRestriction,persistRestriction,reconcileRiskEvent};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail,checkoutAttemptIdentity,attemptMatches,checkoutRedirect,liveReady,liveServiceReady,verifyLineItems,limitCustomerRequest,chargeRestriction,persistRestriction,reconcileRiskEvent,archivedTerms};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -369,6 +381,7 @@ export default {async fetch(req,env){
    const raw=await req.text();if(raw.length>1024)return response("Invalid cart",400);
    const data=new URLSearchParams(raw);
    if(data.get("terms_version")!==env.TERMS_VERSION||data.get("immediate_delivery")!=="yes"||data.get("withdrawal_ack")!=="yes")return response("Digital delivery consent required",400);
+   if(!await archivedTerms(env.LIVE_ORDERS,env.TERMS_VERSION))return response("Sales terms temporarily unavailable",503);
    let cart;try{cart=validateCart(data.getAll("sku"))}catch{return response("Invalid cart",400)}
    const identity=await checkoutAttemptIdentity(data.get("attempt_id"),env.STORE_RECOVERY_SECRET);
    if(!identity)return response("Invalid checkout attempt. Return to STORE and refresh.",400);
