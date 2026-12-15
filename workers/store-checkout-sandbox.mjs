@@ -92,6 +92,63 @@ async function ensureOrder(env,s,cart,owner){
  const row=await env.TEST_ORDERS.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(s.id).first();
  return orderAllowsDelivery(row,s,cart,owner,now);
 }
+
+const WEBHOOK_EVENTS=new Set(["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed"]);
+async function verifyWebhookSignature(raw,signature,secret,now=Math.floor(Date.now()/1000)){
+ if(!/^whsec_[A-Za-z0-9]+$/.test(secret||"")||!signature||signature.length>4096)return false;
+ const fields=signature.split(",").map(x=>x.trim());
+ const stamps=fields.filter(x=>/^t=\d{1,12}$/.test(x));
+ if(stamps.length!==1)return false;
+ const stamp=stamps[0].slice(2),t=Number(stamp);
+ if(!Number.isSafeInteger(t)||Math.abs(now-t)>300)return false;
+ const sigs=fields.filter(x=>/^v1=[a-fA-F0-9]{64}$/.test(x)).slice(0,8);
+ if(!sigs.length)return false;
+ const prefix=enc.encode(stamp+"."),signed=new Uint8Array(prefix.length+raw.byteLength);
+ signed.set(prefix);signed.set(new Uint8Array(raw),prefix.length);
+ const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+ for(const sig of sigs){const bytes=Uint8Array.from(sig.slice(3).match(/../g),x=>parseInt(x,16));if(await crypto.subtle.verify("HMAC",key,bytes,signed))return true}
+ return false;
+}
+async function handleWebhook(req,env){
+ if(env.WEBHOOK_SANDBOX_ENABLED!=="true"||!env.TEST_ORDERS||!env.STRIPE_WEBHOOK_SECRET)return response("Webhook disabled",503);
+ if(Number(req.headers.get("Content-Length")||0)>262144)return response("Event too large",413);
+ const raw=await req.arrayBuffer();if(raw.byteLength>262144)return response("Event too large",413);
+ if(!await verifyWebhookSignature(raw,req.headers.get("Stripe-Signature"),env.STRIPE_WEBHOOK_SECRET))return response("Invalid signature",400);
+ let evt;try{evt=JSON.parse(new TextDecoder().decode(raw))}catch{return response("Invalid event",400)}
+ if(evt?.livemode!==false||!/^evt_[A-Za-z0-9]+$/.test(evt.id||""))return response("Invalid test event",400);
+ if(!WEBHOOK_EVENTS.has(evt.type))return response("Ignored",200);
+ const snapshot=evt.data?.object,id=snapshot?.id;
+ if(snapshot?.metadata?.purpose!=="itchy-lemon-store-test"||!snapshot?.metadata?.owner)return response("Ignored unrelated checkout",200);
+ if(!/^cs_test_[A-Za-z0-9]+$/.test(id||""))return response("Invalid session",400);
+ const db=env.TEST_ORDERS,seen=await db.prepare("SELECT event_id FROM sandbox_webhook_events WHERE event_id=?").bind(evt.id).first();
+ if(seen)return response("Already processed",200);
+ const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(id));
+ let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return response("Invalid catalog",400)}
+ const owner=s.metadata?.owner;
+ if(s.id!==id||s.livemode!==false||s.mode!=="payment"||s.managed_payments?.enabled!==true||s.currency!=="eur"||s.amount_total!==cart.total||s.metadata?.purpose!=="itchy-lemon-store-test"||!/^([a-f0-9]{64})$/.test(owner||"")||s.metadata.skus!==cart.skus.join(","))return response("Session mismatch",400);
+ const attempt=await db.prepare("SELECT * FROM sandbox_checkout_attempts WHERE owner_hash=?").bind(owner).first();
+ const existing=await db.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(id).first();
+ // Permit the already-validated pre-webhook test order only; all future events must match a server-created attempt.
+ if(attempt){
+  if(attempt.skus!==cart.skus.join(",")||attempt.total_cents!==cart.total||(attempt.session_id&&attempt.session_id!==id))return response("Attempt mismatch",400);
+  await db.prepare("UPDATE sandbox_checkout_attempts SET session_id=? WHERE owner_hash=? AND session_id IS NULL").bind(id,owner).run();
+  const linked=await db.prepare("SELECT session_id FROM sandbox_checkout_attempts WHERE owner_hash=?").bind(owner).first();
+  if(linked?.session_id!==id)return response("Attempt mismatch",400);
+ }else if(!existing||existing.owner_hash!==owner||existing.skus!==cart.skus.join(",")||existing.total_cents!==cart.total)return response("Order not ready",503);
+ const now=Math.floor(Date.now()/1000);
+ let outcome="not_paid";
+ if(s.status==="complete"&&s.payment_status==="paid"){
+  if(s.created+86400<=now)outcome="expired";
+  else{
+   if(!verifySession(s,cart,owner))return response("Session mismatch",400);
+   if(!await ensureOrder(env,s,cart,owner))return response("Order not ready",503);
+   outcome="paid";
+  }
+ }
+ // Order insertion is idempotent and precedes event acknowledgement, so a failed insert or interrupted retry cannot lose fulfillment.
+ await db.prepare("INSERT OR IGNORE INTO sandbox_webhook_events(event_id,session_id,event_type,processed_at,outcome) VALUES(?,?,?,?,?)").bind(evt.id,id,evt.type,now,outcome).run();
+ return response("Processed",200);
+}
 function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  const tax=session.total_details?.amount_tax;
  const taxLine=Number.isSafeInteger(tax)&&tax>=0&&tax<=cart.total?'<p>VAT included: '+escapeHtml(euro(tax))+'</p>':"";
@@ -102,7 +159,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -113,6 +170,7 @@ export default {async fetch(req,env){
   if(!ready)return response("Checkout sandbox disabled",503);
   // Only an explicitly configured HTTPS sandbox origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
+  if(u.pathname==="/webhook"&&req.method==="POST")return handleWebhook(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
    if(req.headers.get("Origin")!==env.STORE_PREVIEW_ORIGIN)return response("Forbidden",403);
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
@@ -122,8 +180,11 @@ export default {async fetch(req,env){
    const browser=nonce(),owner=await hash(browser);
    const body=new URLSearchParams({mode:"payment","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
    cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
+   if(!env.TEST_ORDERS)return response("Checkout database unavailable",503);
+   await env.TEST_ORDERS.prepare("INSERT INTO sandbox_checkout_attempts(owner_hash,skus,total_cents,created_at) VALUES(?,?,?,?)").bind(owner,cart.skus.join(","),cart.total,Math.floor(Date.now()/1000)).run();
    const s=await stripe(env,"checkout/sessions",body,owner);
    if(s.livemode!==false||s.managed_payments?.enabled!==true||!/^cs_test_[A-Za-z0-9]+$/.test(s.id||"")||new URL(s.url).origin!=="https://checkout.stripe.com")return response("Invalid test session",502);
+   await env.TEST_ORDERS.prepare("UPDATE sandbox_checkout_attempts SET session_id=? WHERE owner_hash=? AND (session_id IS NULL OR session_id=?)").bind(s.id,owner,s.id).run();
    return response("Redirecting to Stripe test checkout",303,{Location:s.url,"Set-Cookie":"__Host-il_sandbox="+browser+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400"});
   }
   if((u.pathname==="/receipt"||u.pathname==="/download")&&req.method==="GET"){
