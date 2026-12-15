@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature} from "./store-checkout-sandbox.mjs";
+import worker,{validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail} from "./store-checkout-sandbox.mjs";
 test("catalog prices",()=>assert.equal(validateCart(["amsterdam:mp3","wideopen:wav"]).total,448));
 for(const [i,cart] of [[],["amsterdam:stem"],["amsterdam:mp3","amsterdam:mp3"],["__proto__"],["blasted:mp3:1"],null].entries())test("reject invalid cart "+i,()=>assert.throws(()=>validateCart(cart)));
 const cart=validateCart(["blasted:wav"]),owner="test-owner",session={livemode:false,mode:"payment",managed_payments:{enabled:true},status:"complete",payment_status:"paid",currency:"eur",amount_total:299,amount_subtotal:299,created:Math.floor(Date.now()/1000),metadata:{purpose:"itchy-lemon-store-test",owner,skus:"blasted:wav"}};
@@ -38,3 +38,24 @@ test("reject expired signature",async()=>assert.equal(await verifyWebhookSignatu
 test("reject wrong signing key",async()=>assert.equal(await verifyWebhookSignature(raw,sign(payload,stamp,"whsec_OtherFake123"),secret,stamp),false));
 test("reject missing signature",async()=>assert.equal(await verifyWebhookSignature(raw,null,secret,stamp),false));
 test("reject unsigned webhook route",async()=>assert.equal((await worker.fetch(new Request("https://checkout.example/webhook",{method:"POST",body:payload}),{CHECKOUT_SANDBOX_ENABLED:"true",STRIPE_TEST_KEY:"sk_test_example",CHECKOUT_ORIGIN:"https://checkout.example",WEBHOOK_SANDBOX_ENABLED:"true",STRIPE_WEBHOOK_SECRET:secret,TEST_ORDERS:{}})).status,400));
+
+const recoverySecret="a".repeat(64), recoveryNow=1700000000, recoveryId="cs_test_Recovery123", recoveryExpiry=recoveryNow+3600;
+test("signed recovery token identifies only its order",async()=>{
+ const token=await createRecoveryToken(recoveryId,recoveryExpiry,recoverySecret);
+ assert.deepEqual(await verifyRecoveryToken(token,recoverySecret,recoveryNow),{id:recoveryId,expires:recoveryExpiry});
+ assert.equal(await verifyRecoveryToken(token.replace(recoveryId,"cs_test_Other123"),recoverySecret,recoveryNow),null);
+ assert.equal(await verifyRecoveryToken(token,recoverySecret,recoveryExpiry),null);
+ assert.equal(await verifyRecoveryToken(token,"b".repeat(64),recoveryNow),null);
+ assert.equal(await verifyRecoveryToken(token.replace(String(recoveryExpiry),String(recoveryExpiry+600)),recoverySecret,recoveryNow),null);
+});
+test("confirmation email uses order link and no Original Mix",()=>{
+ const message=buildOrderEmail(cart,session,"https://checkout.example/recover#example");
+ assert.match(message.subject,/order confirmation/);
+ assert.match(message.text,/BLASTED/);
+ assert.match(message.html,/ACCESS YOUR ORDER/);
+ assert.doesNotMatch(message.text,/Original Mix/);
+});
+test("recovery disabled by default",async()=>{
+ const req=new Request("https://checkout.example/recover");
+ assert.equal((await worker.fetch(req,{CHECKOUT_SANDBOX_ENABLED:"true",STRIPE_TEST_KEY:"sk_test_example",CHECKOUT_ORIGIN:"https://checkout.example"})).status,503);
+});
