@@ -71,16 +71,38 @@ function invoiceLinks(invoice,session){
  const safe=(url,hosts)=>{try{const u=new URL(url);return u.protocol==="https:"&&hosts.includes(u.hostname)&&!u.username&&!u.password?u.href:null}catch{return null}};
  return [["View Stripe receipt",safe(invoice.hosted_invoice_url,["invoice.stripe.com","pay.stripe.com"])],["Download invoice PDF",safe(invoice.invoice_pdf,["pay.stripe.com","invoice.stripe.com"])]].filter(x=>x[1]);
 }
-function confirmationPage(cart,session,invoice,storeOrigin){
+
+// Sandbox delivery: browser ownership + fresh Stripe state + durable order, no master binding.
+function chargeAllowsDelivery(pi,session){
+ const ch=pi?.latest_charge;
+ return pi?.id===session.payment_intent&&pi.livemode===false&&pi.status==="succeeded"&&pi.currency==="eur"&&pi.amount_received===session.amount_total&&ch?.paid===true&&ch.refunded===false&&ch.amount_refunded===0&&ch.disputed===false;
+}
+function orderAllowsDelivery(row,session,cart,owner,now){
+ return row?.mode==="test"&&row.session_id===session.id&&row.owner_hash===owner&&row.skus===cart.skus.join(",")&&row.total_cents===cart.total&&Number.isSafeInteger(row.expires_at)&&row.expires_at>now&&row.paid_at<=now&&row.expires_at-row.paid_at<=86400;
+}
+async function currentCharge(env,s){
+ if(typeof s.payment_intent!=="string"||!/^pi_[A-Za-z0-9]+$/.test(s.payment_intent))return false;
+ const pi=await stripe(env,"payment_intents/"+encodeURIComponent(s.payment_intent)+"?expand%5B%5D=latest_charge");
+ return chargeAllowsDelivery(pi,s);
+}
+async function ensureOrder(env,s,cart,owner){
+ const now=Math.floor(Date.now()/1000),expiry=s.created+86400;
+ if(!env.TEST_ORDERS||env.DELIVERY_SANDBOX_ENABLED!=="true"||expiry<=now||!await currentCharge(env,s))return false;
+ await env.TEST_ORDERS.prepare("INSERT OR IGNORE INTO sandbox_orders(session_id,owner_hash,skus,total_cents,paid_at,expires_at,mode) VALUES(?,?,?,?,?,?,'test')").bind(s.id,owner,cart.skus.join(","),cart.total,now,expiry).run();
+ const row=await env.TEST_ORDERS.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(s.id).first();
+ return orderAllowsDelivery(row,s,cart,owner,now);
+}
+function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  const tax=session.total_details?.amount_tax;
  const taxLine=Number.isSafeInteger(tax)&&tax>=0&&tax<=cart.total?'<p>VAT included: '+escapeHtml(euro(tax))+'</p>':"";
  const items=cart.skus.map(sku=>{const p=CATALOG[sku];return "<li>"+escapeHtml(p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents))+"</li>"}).join("");
  const links=invoiceLinks(invoice,session).map(([label,url])=>'<p><a rel="noreferrer" href="'+escapeHtml(url)+'">'+escapeHtml(label)+'</a></p>').join("");
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+'<p>No real money was charged. Commercial audio delivery is not enabled in this test.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
+ const downloads=deliveryReady?'<h2>Test downloads</h2><p>These are sample text files only, not commercial audio.</p>'+cart.skus.map(sku=>'<p><a href="/download?session_id='+encodeURIComponent(session.id)+'&amp;sku='+encodeURIComponent(sku)+'">Download '+escapeHtml(CATALOG[sku].title+" — "+CATALOG[sku].format.toUpperCase())+' (TEST)</a></p>').join(""):'<p>Test downloads are not available yet. Refresh to check again.</p>';
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+downloads+'<p>No real money was charged. Commercial audio delivery is not enabled in this test.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -104,15 +126,24 @@ export default {async fetch(req,env){
    if(s.livemode!==false||s.managed_payments?.enabled!==true||!/^cs_test_[A-Za-z0-9]+$/.test(s.id||"")||new URL(s.url).origin!=="https://checkout.stripe.com")return response("Invalid test session",502);
    return response("Redirecting to Stripe test checkout",303,{Location:s.url,"Set-Cookie":"__Host-il_sandbox="+browser+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400"});
   }
-  if(u.pathname==="/receipt"&&req.method==="GET"){
+  if((u.pathname==="/receipt"||u.pathname==="/download")&&req.method==="GET"){
    const id=u.searchParams.get("session_id")||"",browser=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_sandbox=([a-f0-9]{64})(?:;|$)/)?.[1];
    if(!browser||!/^cs_test_[A-Za-z0-9]+$/.test(id))return response("Forbidden",403);
    const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(id));
    let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return response("Forbidden",403)}
-   if(s.id!==id||!verifySession(s,cart,await hash(browser)))return response("Payment not verified",403);
+   const owner=await hash(browser);
+   if(s.id!==id||!verifySession(s,cart,owner))return response("Payment not verified",403);
+   if(u.pathname==="/download"){
+    const sku=u.searchParams.get("sku")||"";
+    if(!cart.skus.includes(sku)||!await ensureOrder(env,s,cart,owner))return response("Download not authorized",403);
+    await env.TEST_ORDERS.prepare("INSERT OR IGNORE INTO sandbox_downloads(session_id,sku,downloaded_at) VALUES(?,?,?)").bind(id,sku,Math.floor(Date.now()/1000)).run();
+    const p=CATALOG[sku];
+    return response("ITCHY LEMON STORE — TEST DOWNLOAD ONLY\n"+p.title+" — "+p.format.toUpperCase()+"\nThis is a test fixture, not an audio file.\n",200,{"Content-Disposition":'attachment; filename="'+sku.replace(":","-")+'-TEST.txt"'});
+   }
+   let deliveryReady=false;try{deliveryReady=await ensureOrder(env,s,cart,owner)}catch{}
    let invoice=null;
    if(typeof s.invoice==="string"&&/^in_[A-Za-z0-9]+$/.test(s.invoice)){try{invoice=await stripe(env,"invoices/"+encodeURIComponent(s.invoice))}catch{}}
-   return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN);
+   return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN,deliveryReady);
   }
   return response("Not found",404);
  }catch(e){if(e?.stripeDiagnostic){const d=e.stripeDiagnostic;return response("Checkout sandbox unavailable — Stripe HTTP "+d.status+"; code: "+d.code+"; param: "+d.param+"; request: "+d.request,502)}return response("Checkout sandbox unavailable — Worker error",503)}
