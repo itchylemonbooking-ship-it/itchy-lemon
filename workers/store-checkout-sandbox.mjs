@@ -143,12 +143,85 @@ async function handleWebhook(req,env){
    if(!verifySession(s,cart,owner))return response("Session mismatch",400);
    if(!await ensureOrder(env,s,cart,owner))return response("Order not ready",503);
    outcome="paid";
+   try{await maybeSendOrderEmail(env,s,cart,owner)}catch{/* email failure cannot revoke payment or interrupt order creation */}
   }
  }
  // Order insertion is idempotent and precedes event acknowledgement, so a failed insert or interrupted retry cannot lose fulfillment.
  await db.prepare("INSERT OR IGNORE INTO sandbox_webhook_events(event_id,session_id,event_type,processed_at,outcome) VALUES(?,?,?,?,?)").bind(evt.id,id,evt.type,now,outcome).run();
  return response("Processed",200);
 }
+
+/* Transactional recovery, sandbox only. Requires separately provisioned email binding,
+   verified test recipient, and random 256-bit recovery secret. Disabled by default. */
+const recoveryKey=async secret=>crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+const recoveryEnabled=env=>env.EMAIL_SANDBOX_ENABLED==="true"&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&!!env.TEST_ORDERS;
+const tokenHex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
+async function createRecoveryToken(id,expires,secret){
+ if(!/^cs_test_[A-Za-z0-9]+$/.test(id)||!Number.isSafeInteger(expires)||!/^[a-f0-9]{64}$/.test(secret||""))throw Error("Invalid recovery input");
+ const payload=id+"."+expires;
+ return payload+"."+tokenHex(await crypto.subtle.sign("HMAC",await recoveryKey(secret),enc.encode("il-store-recovery-v1:"+payload)));
+}
+async function verifyRecoveryToken(token,secret,now=Math.floor(Date.now()/1000)){
+ if(!/^[a-f0-9]{64}$/.test(secret||"")||typeof token!=="string"||token.length>256)return null;
+ const match=token.match(/^(cs_test_[A-Za-z0-9]+)\.([0-9]{1,12})\.([a-f0-9]{64})$/);
+ if(!match)return null;
+ const [,id,expiry,sig]=match,expires=Number(expiry);
+ if(!Number.isSafeInteger(expires)||expires<=now||expires>now+86400)return null;
+ const valid=await crypto.subtle.verify("HMAC",await recoveryKey(secret),Uint8Array.from(sig.match(/../g),v=>parseInt(v,16)),enc.encode("il-store-recovery-v1:"+id+"."+expiry));
+ return valid?{id,expires}:null;
+}
+async function recoveredOrder(env,token,id){
+ if(!recoveryEnabled(env))return null;
+ const verified=await verifyRecoveryToken(token,env.STORE_RECOVERY_SECRET);
+ if(!verified||verified.id!==id)return null;
+ const row=await env.TEST_ORDERS.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(id).first();
+ if(row?.mode!=="test"||row.expires_at!==verified.expires||!/^[a-f0-9]{64}$/.test(row.owner_hash||""))return null;
+ return row;
+}
+function buildOrderEmail(cart,session,link){
+ const rows=cart.skus.map(sku=>{const p=CATALOG[sku];return p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents)});
+ const text=["Thank you for supporting Itchy Lemon.","","Your test order is confirmed:",...rows,"","Total: "+euro(cart.total),"","Access your order, Stripe invoice and test downloads: "+link,"","The link expires within 24 hours of checkout. This is a sandbox test; no real charge or commercial audio.","","ITCHY LEMON"].join("\n");
+ const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Thank you for supporting Itchy Lemon.</h1><p>Your test order is confirmed.</p><ul>'+rows.map(v=>"<li>"+escapeHtml(v)+"</li>").join("")+'</ul><p><strong>Total: '+escapeHtml(euro(cart.total))+'</strong></p><p><a style="display:inline-block;background:#d8ff3e;color:#101010;padding:12px 20px;text-decoration:none;font-weight:bold" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access your Stripe invoice and test downloads within 24 hours of checkout.</p><p>Sandbox only. No real charge or commercial audio.</p></div>';
+ return {subject:"Itchy Lemon | Your order confirmation [TEST]",text,html};
+}
+async function maybeSendOrderEmail(env,s,cart,owner){
+ if(!recoveryEnabled(env)||!env.STORE_EMAIL||!env.STORE_EMAIL_FROM||!env.TEST_EMAIL_RECIPIENT)return;
+ const to=s.customer_details?.email;
+ if(typeof to!=="string"||to.trim().toLowerCase()!==env.TEST_EMAIL_RECIPIENT.trim().toLowerCase())return;
+ const db=env.TEST_ORDERS,row=await db.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(s.id).first();
+ if(!orderAllowsDelivery(row,s,cart,owner,Math.floor(Date.now()/1000))||!await currentCharge(env,s))return;
+ const token=await createRecoveryToken(s.id,row.expires_at,env.STORE_RECOVERY_SECRET);
+ const link=env.CHECKOUT_ORIGIN+"/recover#"+token;
+ const message=buildOrderEmail(cart,s,link);
+ // At-most-one send attempt per sandbox order. An ambiguous send outcome requires manual reconciliation, not blind retry.
+ const claim=await db.prepare("INSERT OR IGNORE INTO sandbox_email_outbox(session_id,status,updated_at) VALUES(?,'sending',?)").bind(s.id,Math.floor(Date.now()/1000)).run();
+ if(claim.meta?.changes!==1)return;
+ try{
+  await env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to,subject:message.subject,text:message.text,html:message.html});
+ }catch{
+  await db.prepare("UPDATE sandbox_email_outbox SET status='failed_or_unknown',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
+  return;
+ }
+ await db.prepare("UPDATE sandbox_email_outbox SET status='sent',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
+}
+async function handleRecovery(req,env){
+ if(!recoveryEnabled(env))return response("Recovery sandbox disabled",503);
+ if(req.method==="GET"){
+  const scriptNonce=nonce();
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ITCHY LEMON — Open order</title></head><body style="background:#101010;color:#f5f5f5;font:16px system-ui;padding:32px"><h1 style="color:#d8ff3e">ITCHY LEMON</h1><p>Open your test order, invoice and downloads.</p><form method="post" action="/recover"><input type="hidden" name="token" id="token"><button id="open" disabled>OPEN ORDER</button></form><p id="error" hidden>Recovery link missing or invalid.</p><script nonce="'+scriptNonce+'">const token=location.hash.slice(1);history.replaceState(null,"",location.pathname);if(/^cs_test_[A-Za-z0-9]+\\.[0-9]{1,12}\\.[a-f0-9]{64}$/.test(token)){document.getElementById("token").value=token;document.getElementById("open").disabled=false}else document.getElementById("error").hidden=false;</script></body></html>';
+  return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; script-src 'nonce-"+scriptNonce+"'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+ }
+ if(req.method!=="POST"||req.headers.get("Origin")!==env.CHECKOUT_ORIGIN||!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Forbidden",403);
+ const raw=await req.text();if(raw.length>1024)return response("Invalid recovery",403);
+ const token=new URLSearchParams(raw).get("token"),verified=await verifyRecoveryToken(token,env.STORE_RECOVERY_SECRET);
+ if(!verified)return response("Invalid or expired recovery",403);
+ const row=await recoveredOrder(env,token,verified.id);if(!row)return response("Invalid or expired recovery",403);
+ const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(verified.id));
+ let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return response("Invalid recovery",403)}
+ if(s.id!==verified.id||!verifySession(s,cart,row.owner_hash)||!await ensureOrder(env,s,cart,row.owner_hash))return response("Invalid or expired recovery",403);
+ return response("Opening order",303,{Location:"/receipt?session_id="+encodeURIComponent(s.id),"Set-Cookie":"__Host-il_recovery="+token+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+Math.max(1,verified.expires-Math.floor(Date.now()/1000))});
+}
+
 function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  const tax=session.total_details?.amount_tax;
  const taxLine=Number.isSafeInteger(tax)&&tax>=0&&tax<=cart.total?'<p>VAT included: '+escapeHtml(euro(tax))+'</p>':"";
@@ -159,7 +232,7 @@ function confirmationPage(cart,session,invoice,storeOrigin,deliveryReady=false){
  return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
 
-export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature};
+export {validateCart,verifySession,invoiceLinks,chargeAllowsDelivery,orderAllowsDelivery,verifyWebhookSignature,createRecoveryToken,verifyRecoveryToken,buildOrderEmail};
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
@@ -171,6 +244,7 @@ export default {async fetch(req,env){
   // Only an explicitly configured HTTPS sandbox origin can receive requests.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
+  if(u.pathname==="/recover")return await handleRecovery(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
    if(req.headers.get("Origin")!==env.STORE_PREVIEW_ORIGIN)return response("Forbidden",403);
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
@@ -189,11 +263,15 @@ export default {async fetch(req,env){
   }
   if((u.pathname==="/receipt"||u.pathname==="/download")&&req.method==="GET"){
    const id=u.searchParams.get("session_id")||"",browser=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_sandbox=([a-f0-9]{64})(?:;|$)/)?.[1];
-   if(!browser||!/^cs_test_[A-Za-z0-9]+$/.test(id))return response("Forbidden",403);
+   const recovery=(req.headers.get("Cookie")||"").match(/(?:^|;\s*)__Host-il_recovery=(cs_test_[A-Za-z0-9]+\.[0-9]{1,12}\.[a-f0-9]{64})(?:;|$)/)?.[1];
+   if((!browser&&!recovery)||!/^cs_test_[A-Za-z0-9]+$/.test(id))return response("Forbidden",403);
+   const recovered=recovery?await recoveredOrder(env,recovery,id):null;
+   if(!browser&&!recovered)return response("Forbidden",403);
    const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(id));
    let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return response("Forbidden",403)}
-   const owner=await hash(browser);
-   if(s.id!==id||!verifySession(s,cart,owner))return response("Payment not verified",403);
+   const browserOwner=browser?await hash(browser):null;
+   const owner=browserOwner===s.metadata?.owner?browserOwner:recovered?.owner_hash;
+   if(!owner||s.id!==id||!verifySession(s,cart,owner))return response("Payment not verified",403);
    if(u.pathname==="/download"){
     const sku=u.searchParams.get("sku")||"";
     if(!cart.skus.includes(sku)||!await ensureOrder(env,s,cart,owner))return response("Download not authorized",403);
