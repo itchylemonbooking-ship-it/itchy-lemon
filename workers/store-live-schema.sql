@@ -30,3 +30,10 @@ CREATE TABLE IF NOT EXISTS live_webhook_events (
 );
 CREATE INDEX IF NOT EXISTS live_orders_expiry_idx ON live_orders(expires_at);
 CREATE INDEX IF NOT EXISTS live_attempts_created_idx ON live_checkout_attempts(created_at);
+
+-- Immutable acceptance evidence; wording/version must be approved before release.
+CREATE TABLE IF NOT EXISTS live_checkout_consents (
+ owner_hash TEXT PRIMARY KEY REFERENCES live_checkout_attempts(owner_hash),
+ terms_version TEXT NOT NULL, immediate_delivery INTEGER NOT NULL CHECK(immediate_delivery=1),
+ withdrawal_ack INTEGER NOT NULL CHECK(withdrawal_ack=1), accepted_at INTEGER NOT NULL
+);
