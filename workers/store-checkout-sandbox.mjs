@@ -58,7 +58,24 @@ async function stripe(env,path,body,idempotencyKey){
  if(!r.ok)throw Error("Stripe request failed");
  return r.json();
 }
-export {validateCart,verifySession};
+
+const escapeHtml=s=>String(s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const euro=cents=>new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(cents/100);
+function invoiceLinks(invoice,session){
+ if(!invoice||invoice.id!==session.invoice||invoice.livemode!==false||invoice.status!=="paid"||invoice.currency!=="eur"||invoice.amount_paid!==session.amount_total)return [];
+ const safe=(url,hosts)=>{try{const u=new URL(url);return u.protocol==="https:"&&hosts.includes(u.hostname)&&!u.username&&!u.password?u.href:null}catch{return null}};
+ return [["View Stripe receipt",safe(invoice.hosted_invoice_url,["invoice.stripe.com","pay.stripe.com"])],["Download invoice PDF",safe(invoice.invoice_pdf,["pay.stripe.com","invoice.stripe.com"])]].filter(x=>x[1]);
+}
+function confirmationPage(cart,session,invoice,storeOrigin){
+ const tax=session.total_details?.amount_tax;
+ const taxLine=Number.isSafeInteger(tax)&&tax>=0&&tax<=cart.total?'<p>VAT included: '+escapeHtml(euro(tax))+'</p>':"";
+ const items=cart.skus.map(sku=>{const p=CATALOG[sku];return "<li>"+escapeHtml(p.title+" — "+p.format.toUpperCase()+" · "+euro(p.cents))+"</li>"}).join("");
+ const links=invoiceLinks(invoice,session).map(([label,url])=>'<p><a rel="noreferrer" href="'+escapeHtml(url)+'">'+escapeHtml(label)+'</a></p>').join("");
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Itchy Lemon — Order confirmation (test)</title><style>body{background:#101010;color:#f5f5f5;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:560px;margin:6vh auto;padding:24px;border:1px solid #444;border-radius:12px;background:#191919}h1,a{color:#d8ff3e}li{margin:12px 0}a{display:inline-block;padding:10px 0}small{color:#bbb}</style></head><body><main><small>ITCHY LEMON · SANDBOX</small><h1>Test payment confirmed</h1><p>Your simulated order has been verified by Stripe.</p><ul>'+items+'</ul>'+taxLine+'<h2>Total: '+escapeHtml(euro(cart.total))+'</h2>'+(links||'<p>Your Stripe invoice is not available yet. Refresh this page to check again.</p>')+'<p>No real money was charged. Commercial audio delivery is not enabled in this test.</p><p><a href="'+escapeHtml(storeOrigin+'/store/')+'">Return to STORE</a></p></main></body></html>';
+ return new Response(html,{status:200,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+}
+
+export {validateCart,verifySession,invoiceLinks};
 export default {async fetch(req,env){
  try{
   if(env.CHECKOUT_SANDBOX_ENABLED!=="true"||!/^sk_test_[A-Za-z0-9]+$/.test(env.STRIPE_TEST_KEY||""))return response("Checkout sandbox disabled",503);
@@ -84,7 +101,9 @@ export default {async fetch(req,env){
    const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(id));
    let cart;try{cart=validateCart(s.metadata?.skus?.split(","))}catch{return response("Forbidden",403)}
    if(s.id!==id||!verifySession(s,cart,await hash(browser)))return response("Payment not verified",403);
-   return response("ITCHY LEMON STORE — TEST RECEIPT ONLY\n"+cart.skus.join("\n")+"\nEUR "+(cart.total/100).toFixed(2)+"\nNo actual payment or commercial audio download.",200,{"Content-Disposition":'attachment; filename="ITCHY-LEMON-TEST-RECEIPT.txt"'});
+   let invoice=null;
+   if(typeof s.invoice==="string"&&/^in_[A-Za-z0-9]+$/.test(s.invoice)){try{invoice=await stripe(env,"invoices/"+encodeURIComponent(s.invoice))}catch{}}
+   return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN);
   }
   return response("Not found",404);
  }catch{return response("Checkout sandbox unavailable",503)}
