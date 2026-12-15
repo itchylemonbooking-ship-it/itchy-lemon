@@ -1,29 +1,40 @@
 ---
 import SiteHeader from "../components/SiteHeader.astro";
 import PrivacyConsent from "../components/PrivacyConsent.astro";
+import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
+import { getApprovedStoreTerms, storeTermsUrl } from "../data/storeTerms";
 
-const tracks = [
-  {
-    label: "Single",
-    title: "New Age",
-    meta: "Melodic House & Techno · 120 BPM · Preview version",
-    price: "€2.49",
-    cover: "/store/new-age-cover.png",
-    preview: "/audio/previews/new-age-preview.mp3",
-    buyUrl: "#",
-    listenUrl: "#",
-  },
-  {
-    label: "Coming Soon",
-    title: "Next Release",
-    meta: "Dark / Melodic / Progressive · Preview coming soon",
-    price: "€2.49",
-    cover: "/store/new-age-cover.png",
-    preview: "/audio/previews/new-age-preview.mp3",
-    buyUrl: "#",
-    listenUrl: "#",
-  },
+import { originalReleases } from "../data/originalReleases";
+type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
+type Stem = Product & { name: string };
+type TrackCommerce = { preview: string; products: Product[]; stems: Stem[] };
+const defaults = [
+  { id: "mp3", format: "MP3 320 kbps", cents: 149 },
+  { id: "wav", format: "WAV Lossless", cents: 299 },
+  { id: "stem", format: "Individual Stem", cents: 399 },
+  { id: "stems", format: "Full Stems Pack", cents: 1499 },
+  { id: "producer", format: "Producer Pack", cents: 2499 },
 ];
+const inventory: Record<string, Partial<TrackCommerce>> = {};
+const waveforms: Record<string,{duration:number;peaks:number[]}> = {"amsterdam":{"duration":390.4761904761905,"peaks":[98,101,107,122,151,187,243,363,359,357,357,351,354,303,361,361,350,346,329,372,387,197,177,200,192,198,236,239,272,292,305,298,328,322,374,381,353,360,354,355,349,408,401,381,373,375,372,362,339,381,398,381,382,379,384,419,391,396,376,371,371,394,371,385,392,373,389,392,383,390,178,118,146,126,126,135,122,145,162,176,179,222,274,319,360,359,368,371,359,344,366,367,369,371,365,450,399,365,395,353,384,341,349,389,230,369,366,354,371,347,400,370,262,237,258,243,231,259,242,183]},"blasted":{"duration":331.42857142857144,"peaks":[283,280,277,317,300,322,318,312,343,308,336,323,320,297,308,331,330,321,314,314,326,336,328,326,138,164,207,187,160,320,330,330,321,329,333,332,335,339,331,319,337,337,336,326,321,199,114,112,116,114,116,234,168,146,181,165,128,174,394,368,333,337,334,334,317,340,336,335,332,330,272,315,319,320,298,337,333,328,340,324,300,305,329,337,325,336,320,130,137,150,164,190,143,146,82,150,325,322,325,318,328,317,325,332,322,328,329,327,325,314,335,330,326,299,288,296,299,296,227,2]},"inmyveins":{"duration":423.3216326530612,"peaks":[239,231,229,228,237,248,235,220,297,326,326,322,321,335,332,317,310,336,326,324,328,331,328,328,312,326,271,320,282,324,296,306,324,288,388,336,334,340,327,363,348,343,315,348,366,369,359,378,377,365,359,403,265,239,248,252,264,292,291,294,294,205,197,200,203,256,130,205,153,207,262,235,295,322,343,318,326,343,336,326,332,328,334,363,356,364,370,368,361,366,361,285,220,255,310,314,291,362,348,353,352,369,350,366,371,342,377,367,372,383,370,373,374,354,289,249,257,248,203,8]},"wideopen":{"duration":457.14285714285717,"peaks":[130,136,130,115,329,323,314,337,329,326,324,346,338,327,325,358,345,346,337,355,143,140,134,116,337,326,321,290,345,343,327,341,350,347,333,354,343,344,339,400,359,348,345,369,355,344,344,279,175,160,171,175,149,130,145,143,219,141,217,152,220,141,248,247,352,327,340,378,353,340,348,356,331,340,324,349,351,340,329,348,359,343,336,356,360,348,341,307,365,335,351,348,363,325,351,338,384,353,370,357,384,357,370,357,351,348,342,351,344,343,342,349,287,289,285,314,281,293,285,316]}};
+const previewBase = "https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/";
+const previewStarts: Record<string,number> = {amsterdam:150.25632653061226,blasted:120.73795918367347,inmyveins:166.6873469387755,wideopen:183.58857142857144};
+const previewDuration = 89.99183673469388;
+const paymentsEnabled = false;
+// Release gate: fill only with the approved immutable terms version and URL.
+// Empty version keeps the production checkout and consent component unmounted.
+const approvedTerms = getApprovedStoreTerms();
+const liveTermsVersion = approvedTerms?.version ?? "";
+const liveTermsUrl = storeTermsUrl;
+const liveConfigured = !!approvedTerms?.content && /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
+const makeProduct = (p: typeof defaults[number]): Product => ({ ...p, available: false, files: [], contents: [], rightsValidated: false, license: "", licenseValidated: false, checkout: "", checkoutValidated: false });
+const tracks = originalReleases.map(release => ({
+  ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
+  preview: waveforms[release.slug] ? previewBase + release.slug + "/listen" : "", stems: [] as Stem[], products: defaults.map(makeProduct), ...inventory[release.slug],
+}));
+const price = (p: Product) => "€" + (p.cents / 100).toFixed(2);
+const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length > 0 && p.rightsValidated && !!p.license && p.licenseValidated && !!p.checkout && p.checkoutValidated;
+
 ---
 
 <!doctype html>
@@ -145,9 +156,9 @@ const tracks = [
 
       .track-card {
         display: grid;
-        grid-template-columns: 180px 1fr auto;
+        grid-template-columns: 180px minmax(0, 1fr);
         gap: 24px;
-        align-items: center;
+        align-items: start;
         border: 1px solid var(--line);
         border-radius: 28px;
         background: rgba(16, 20, 27, 0.72);
@@ -200,6 +211,30 @@ const tracks = [
         font-size: 15px;
         line-height: 1.6;
       }
+
+      .audio-products {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+      .audio-product {display:grid;gap:8px;padding:14px;border:1px solid var(--acid);border-radius:14px;color:var(--acid);background:var(--bg)}
+      .audio-product.lossless {background:var(--acid);color:var(--bg)}
+      .product-price {font-size:22px;font-weight:700;white-space:nowrap}
+      .product-price small {font-size:11px;font-weight:400}
+      .purchase,.product-action select {display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border:1px solid var(--acid);border-radius:8px;background:transparent;color:var(--acid);font:inherit;font-size:12px;font-weight:700;text-align:center}
+      .lossless .purchase {border-color:var(--bg);color:var(--bg)}
+      .purchase:disabled,.product-action select:disabled {cursor:not-allowed;opacity:.72}
+      .producer-products {display:grid;gap:10px;margin-top:24px}
+      .producer-products h3 {font-size:12px;letter-spacing:.18em;color:var(--acid);margin:0 0 4px}
+      .producer-product {display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+      .producer-product.premium {border-color:var(--acid)}
+      .product-icon {color:var(--acid)}
+      .product-icon svg {width:24px;height:24px}
+      .product-copy,.product-action {display:grid;gap:5px;min-width:0}
+      .product-copy span {font-size:12px;color:var(--muted);line-height:1.4}
+      .product-action {text-align:right}
+      .premium .purchase {background:var(--acid);color:var(--bg)}
+      .pack-terms {font-size:12px;color:var(--muted);padding:4px 0}
+      .pack-terms summary {cursor:pointer}
+      @media(max-width:620px){.producer-product{grid-template-columns:24px minmax(0,1fr)}.product-action{grid-column:2;text-align:left}.audio-product{padding:10px}.purchase{padding:8px}}
+      .store-player { margin-top: 22px; min-width: 0; }
+      .store-player audio { width: 100%; display: block; color-scheme: dark; }
 
       .custom-player {
         display: grid;
@@ -306,6 +341,7 @@ const tracks = [
         white-space: nowrap;
       }
 
+      .button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
       .button:hover {
         transform: translateY(-1px);
       }
@@ -437,7 +473,93 @@ const tracks = [
           width: 100%;
         }
       }
-    </style>
+    /* Approved commercial layout — STORE only */
+body {background:#101010;color:#fff}
+.track-card {background:#191919;border-color:#444;border-radius:12px}
+.track-cover {border-radius:8px}
+.audio-products {gap:12px}
+.audio-product {background:#101010;border-radius:8px;gap:6px}
+.audio-product strong {font-size:18px}
+.audio-format {font-size:13px}
+.audio-product.lossless {background:#d8ff3e;color:#101010}
+.audio-product.lossless .purchase {color:#101010;border-color:#101010}
+.producer-products {border-top:1px solid #444;padding-top:20px;margin-top:24px;gap:12px}
+.producer-product {background:#191919;border-color:#444;border-radius:8px;grid-template-columns:28px minmax(0,1fr) auto;align-items:start;gap:10px 12px}
+.producer-product.premium {border-color:#d8ff3e}
+.product-copy strong {color:#fff;font-size:14px}
+.premium .product-copy strong {color:#d8ff3e}
+.product-copy span {color:#aaa}
+.producer-price {color:#d8ff3e;text-align:right;font-size:20px}
+.producer-price small {display:block}
+.product-action {grid-column:1/-1;width:100%;text-align:center}
+.product-action .purchase,.product-action select {width:100%;background:#101010;border-radius:6px}
+.premium .product-action .purchase {background:#d8ff3e;color:#101010}
+.purchase:disabled,.product-action select:disabled {opacity:1;cursor:not-allowed}
+.pack-terms {color:#aaa}
+@media(max-width:620px){.producer-product{grid-template-columns:24px minmax(0,1fr) auto;gap:8px}.producer-price{font-size:16px}.product-action{grid-column:1/-1}.product-copy strong{font-size:12px}.audio-product{min-width:0}.audio-product .purchase{font-size:11px}}
+/* Compact reference composition */
+.track-card {grid-template-columns:48px minmax(0,1fr);gap:8px 12px;padding:14px}
+.track-cover {width:48px;align-self:start;border-radius:4px}
+.track-info {display:contents}
+.track-label,.track-title,.track-meta {grid-column:2;margin:0}
+.track-label {display:none}
+.track-title {font-size:18px;letter-spacing:0;line-height:1.2}
+.track-meta {font-size:12px}
+.track-cover {grid-row:1/4}
+.track-artist {grid-column:2;font-size:12px;color:#aaa;margin:0}
+.store-player,.audio-products,.producer-products {grid-column:1/-1}
+.store-player {margin-top:8px}
+.audio-products {margin-top:0;gap:8px}
+.audio-product {text-align:center;gap:4px;padding:10px;border-radius:5px}
+.audio-product .purchase {border:0;min-height:24px;padding:3px}
+.audio-product:not(.lossless),.producer-product.premium,.product-action .purchase {border-width:.5px}
+.producer-products {margin-top:8px;padding-top:12px;gap:8px}
+.producer-product {padding:10px;border-radius:5px}
+.pack-terms {text-align:center}
+@media(max-width:860px){.track-card{grid-template-columns:48px minmax(0,1fr);border-radius:12px}.track-cover{width:48px;border-radius:4px}}
+/* Restore original artwork size; align identification to artwork edges. */
+.track-card {grid-template-columns:180px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto;gap:8px 18px}
+.track-cover {width:180px;grid-row:1/4;align-self:start}
+.track-title,.track-artist,.track-meta {align-self:start}
+.track-card {grid-template-rows:min-content min-content min-content auto auto auto}
+.track-cover {grid-row:1/5}
+.store-player {grid-row:5}
+.audio-products {grid-row:6}
+.producer-products {grid-row:7}
+.track-card {grid-template-rows:min-content min-content min-content minmax(0,1fr) auto auto auto}
+@media(max-width:980px){.track-card{grid-template-columns:150px minmax(0,1fr)}.track-cover{width:150px}}
+@media(max-width:520px){.track-card{grid-template-columns:min(150px,40%) minmax(0,1fr);gap:8px 12px}.track-cover{width:100%}}
+/* Compact player alongside artwork; matching audio format cards */
+.store-player {grid-column:2;grid-row:4;align-self:start;margin-top:8px}
+.audio-products {grid-row:5}
+.producer-products {grid-row:6}
+.track-card {grid-template-rows:min-content min-content min-content minmax(0,1fr) auto auto}
+.audio-product.lossless {background:#101010;color:#d8ff3e;border-color:#d8ff3e;border-width:.5px}
+.audio-product.lossless .purchase {color:#d8ff3e;border:0}
+.demo-dialog {background:#191919;color:white;border:1px solid #d8ff3e;border-radius:8px;padding:24px;max-width:min(420px,90vw)}
+.demo-dialog::backdrop {background:#000b}
+.demo-dialog button {background:#d8ff3e;color:#101010;border:0;padding:10px 20px;border-radius:5px;cursor:pointer}
+.purchase {cursor:pointer}
+.audio-products {margin-top:8px}
+.store-player {align-self:end;justify-self:stretch;width:100%;margin:0;min-width:0}
+.store-player audio {width:100%;margin:0;display:block}
+.store-player audio::-webkit-media-controls-panel {padding-inline:0}
+.audio-product {position:relative;cursor:pointer}
+.audio-product .purchase::after {content:"";position:absolute;inset:0;border-radius:inherit}
+.audio-product:focus-within {outline:2px solid #d8ff3e;outline-offset:3px}
+.audio-product,.audio-product:not(.lossless),.audio-product.lossless,.producer-product,.producer-product.premium,.product-action .purchase,.product-action select {border-width:1px}
+.audio-product:not(.lossless),.audio-product.lossless,.producer-product.premium,.product-action .purchase {border:1px solid rgba(216,255,62,.42);box-shadow:none}
+.product-action select {border:1px solid rgba(216,255,62,.42);box-shadow:none}
+.audio-product .purchase {position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;min-height:0}
+.audio-product {grid-template-rows:auto auto auto;align-content:center;min-height:0}
+.audio-product strong,.audio-product.lossless strong {color:#fff}
+.audio-product .audio-format {color:#fff}
+.audio-products {border-top:1px solid #444;padding-top:12px}
+.dj-heading {grid-column:1/-1;font-size:12px;letter-spacing:.18em;color:var(--acid);margin:0 0 4px}
+.wave-player{background:#111;border-radius:10px;padding:9px 12px}.wave-controls{display:flex;align-items:center;gap:12px}.wave-controls[hidden],audio[hidden]{display:none}.wave-play{align-self:flex-start;margin-top:13px;display:grid;place-items:center;padding:0;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:50%;background:#d8ff3e;color:#101010;cursor:pointer}.wave-play .pause-symbol,.wave-play.is-playing .play-symbol{display:none}.wave-play.is-playing .pause-symbol{display:block}.wave-body{flex:1;min-width:0}.wave-seek{position:relative;height:60px}.wave-seek svg{width:100%;height:100%;display:block}.wave-progress{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}.wave-seek input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.wave-seek:has(input:focus-visible){outline:2px solid #d8ff3e}.wave-seek input:focus:not(:focus-visible){outline:none}.wave-volume{display:flex;align-items:center;gap:6px}.wave-mute{background:none;border:0;color:#fff;cursor:pointer;padding:2px 4px;font-size:14px}.wave-mute svg{display:block}.wave-mute .sound-off,.wave-mute.is-muted .sound-on{display:none}.wave-mute.is-muted .sound-off{display:block}.wave-level{width:64px;accent-color:#fff;cursor:pointer}.wave-time{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#a7adb8;margin-top:5px}
+.wave-seek::before{content:"";position:absolute;left:var(--clip-left);width:var(--clip-width);inset-block:0;background:rgba(216,255,62,.09);pointer-events:none;border-radius:3px}.wave-seek svg{position:relative}.wave-seek input{left:var(--clip-left);width:var(--clip-width);right:auto}.wave-time .preview-label{font-size:9px;white-space:nowrap;letter-spacing:.04em}.wave-time{gap:4px;flex-wrap:wrap}.store-player audio[hidden]{display:none}.store-player .wave-player{padding:9px 12px}.wave-progress{left:var(--clip-left)}@media(max-width:520px){.store-player .wave-player{padding:6px}.wave-controls{gap:6px}.wave-level{width:42px}}
+.sandbox-cart{background:#191919;border:1px solid #444;border-radius:8px;padding:16px;margin:18px 0;color:#f5f5f5}.sandbox-cart-head,.sandbox-cart-total,.sandbox-cart li{display:flex;align-items:center;justify-content:space-between;gap:12px}.sandbox-cart-head h2{margin:0;font-size:15px;letter-spacing:.08em}.sandbox-cart ul{padding:0;list-style:none;margin:12px 0}.sandbox-cart li{padding:8px 0;border-bottom:1px solid #444;font-size:13px}.sandbox-cart li button{border:0;background:transparent;color:#d8ff3e;cursor:pointer;padding:8px}.sandbox-cart-total{margin:12px 0}.sandbox-cart-total strong:last-child{color:#d8ff3e}.sandbox-checkout{width:100%;border:1px solid #d8ff3e;background:#d8ff3e;color:#101010;border-radius:6px;min-height:44px;font:inherit;font-weight:700;cursor:pointer}.sandbox-checkout:disabled{opacity:.55;cursor:not-allowed}.sandbox-cart [data-cart-status],.sandbox-cart [data-cart-empty],.sandbox-cart-head span{font-size:12px;color:#a7adb8}.audio-product:has(.purchase:focus-visible){outline:2px solid #d8ff3e}
+</style>
   </head>
 
   <body>
@@ -445,85 +567,78 @@ const tracks = [
       <SiteHeader />
 
       <main>
-        <p class="eyebrow">Private Store Preview</p>
+        <p class="eyebrow">ITCHY LEMON · MUSIC</p>
 
         <h1>Store</h1>
 
         <p class="lead">
-          Listen to selected previews and prepare original Itchy Lemon tracks for future direct purchase.
+          Original music. Direct from the artist.
         </p>
 
-        <section class="private-note" aria-label="Private store status">
-          <strong>Private preview page.</strong>
-          This store is currently hidden from the public menu and search engines. Purchase links, final artworks, previews, delivery settings and refund policy will be connected later.
-        </section>
+        <section class="private-note" aria-label="Store status"><strong>Store preview.</strong> 90-second audio previews. Sandbox cart only. No real payments.</section>
 
+        <section class="sandbox-cart" aria-label="Shopping cart">
+          <div class="sandbox-cart-head"><h2>YOUR CART</h2><span data-cart-count>0 items</span></div>
+          <p data-cart-empty>Your cart is empty.</p>
+          <ul data-cart-items></ul>
+          <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
+          <form method="post" action="https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"}>
+            <div data-cart-fields></div>
+            <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
+            {liveConfigured && <div data-live-consent-wrapper hidden><StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} /></div>}
+            <button type="submit" class="sandbox-checkout" disabled>TEST CHECKOUT</button>
+          </form>
+          <p data-cart-status role="status">Checkout sandbox is not connected yet. No real payments.</p>
+        </section>
         <section class="store-list" aria-label="Itchy Lemon tracks for sale">
           {tracks.map((track) => (
             <article class="track-card">
               <div class="track-cover">
-                <img src={track.cover} alt={`${track.title} artwork`} />
+                <img src={waveforms[track.slug] ? previewBase + track.slug + "/cover" : track.cover} alt={`${track.title} artwork`} />
               </div>
 
               <div class="track-info">
                 <p class="track-label">{track.label}</p>
                 <h2 class="track-title">{track.title}</h2>
+                <p class="track-artist">Itchy Lemon · Original Mix</p>
                 <p class="track-meta">{track.meta}</p>
 
-                <div class="custom-player" data-player>
-                  <audio preload="metadata" src={track.preview}></audio>
-
-                  <button
-                    class="play-button"
-                    type="button"
-                    data-play
-                    aria-label={`Play preview of ${track.title}`}
-                  >
-                    ▶
-                  </button>
-
-                  <div class="progress-wrap">
-                    <input
-                      class="progress-bar"
-                      type="range"
-                      min="0"
-                      max="1000"
-                      value="0"
-                      step="1"
-                      data-progress
-                      aria-label={`Preview progress for ${track.title}`}
-                    />
-
-                    <div class="time-row">
-                      <span data-current>0:00</span>
-                      <span data-duration>0:00</span>
+                {waveforms[track.slug] && (<div class="store-player"><div class="wave-player" data-duration={waveforms[track.slug].duration} data-start={previewStarts[track.slug]} data-length={previewDuration}><audio controls preload="none" src={track.preview} aria-label={"Listen to " + track.title}></audio><div class="wave-controls" hidden><button class="wave-play" type="button" aria-label="Play"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path class="play-symbol" fill="currentColor" d="M5 3l8 5-8 5z"/><path class="pause-symbol" fill="currentColor" d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button><div class="wave-body"><div class="wave-seek" style={`--clip-left:${100*previewStarts[track.slug]/waveforms[track.slug].duration}%;--clip-width:${100*previewDuration/waveforms[track.slug].duration}%`}><svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">{waveforms[track.slug].peaks.map((v,i)=><rect x={i*5+1} y={60-Math.max(1,v/Math.max(...waveforms[track.slug].peaks)*55)} width="3" height={Math.max(2,v/Math.max(...waveforms[track.slug].peaks)*110)} rx="1.5" fill="#444"/>)}</svg><div class="wave-progress"></div><input type="range" min="0" max={previewDuration} step="0.1" value="0" aria-label={"Seek within preview of " + track.title}/></div><div class="wave-time"><span>0:00 / 1:30</span><span class="preview-label">90 SEC PREVIEW</span><div class="wave-volume"><button type="button" class="wave-mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="sound-off" d="m15 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input class="wave-level" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"/></div></div></div></div></div></div>)}
+                <div class="audio-products"><h3 class="dj-heading">FOR DJS</h3>
+                  {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
+                    <div class:list={["audio-product", p.id === "wav" && "lossless"]}>
+                      <strong>BUY {p.id.toUpperCase()}</strong><span class="audio-format">{p.id === "mp3" ? "320 kbps" : "Lossless"}</span><span class="product-price">{price(p)}</span>
+                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : <button class="purchase" type="button" data-cart-sku={`${track.slug}:${p.id}`} data-cart-title={track.title} data-cart-format={p.id.toUpperCase()} data-cart-cents={p.cents}>BUY {p.id.toUpperCase()}</button>}
                     </div>
-                  </div>
-
-                  <span class="player-status" data-status>
-                    Preview
-                  </span>
+                  ))}
                 </div>
+                <section class="producer-products" aria-label="For producers">
+                  <h3>FOR PRODUCERS</h3>
+                  {track.products.filter(p => !["mp3","wav"].includes(p.id)).map(p => (
+                    <div class:list={["producer-product", p.id === "producer" && "premium"]}>
+                      <div class="product-icon" aria-hidden="true">
+                        {p.id === "stem" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12h2l2-7 4 14 3-10 3 6 2-3h2"/></svg> : p.id === "stems" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 3v18M12 3v18M20 3v18M1 8h6M9 15h6M17 10h6"/></svg>}
+                      </div>
+                      <div class="product-copy"><strong>{p.format.toUpperCase()}</strong>
+                        {p.id === "stem" && <span>Individual production stem</span>}
+                        {p.id === "stems" && <><span>Complete production stems · WAV 24-bit</span><span>Includes original WAV master.</span></>}
+                        {p.id === "producer" && <><span>Full stems · MIDI · Additional assets</span><span>Complete creative production pack.</span></>}
+                      </div>
+                      <span class="product-price producer-price">{price(p)}{p.id === "stem" && <small> per stem</small>}</span>
+                      <div class="product-action">
+                        {p.id === "stem" ? <select aria-label={`Select stem for ${track.title}`} data-demo-stem={track.title}><option value="">SELECT STEM</option><option value="demo">View selection demo</option>{track.stems.filter(canBuy).map(stem => <option value={stem.id}>{stem.name}</option>)}</select> : canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <button class="purchase" type="button" data-demo={p.format} data-price={price(p)} data-track={track.title}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</button>}
+                      </div>
+                    </div>
+                  ))}
+                  <details class="pack-terms"><summary>Pack contents &amp; licensing terms</summary><p>Exact contents and licensing terms will be confirmed for each product before purchase.</p>{track.products.filter(p => p.contents.length || p.license).map(p => <div><strong>{p.format}</strong><p>{p.contents.join(" · ")}</p><p>{p.license}</p></div>)}</details>
+                </section>
               </div>
-
-              <div class="track-side">
-                <span class="price">{track.price}</span>
-
-                <div class="track-actions">
-                  <a class="button button-primary" href={track.buyUrl} aria-label={`Buy ${track.title}`}>
-                    Buy Track
-                  </a>
-                  <a class="button button-secondary" href={track.listenUrl} aria-label={`Listen to ${track.title}`}>
-                    Listen
-                  </a>
-                </div>
-              </div>
-            </article>
+              </article>
           ))}
         </section>
 
         <p class="store-note">
-          Full downloads and purchase links will be connected later through Payhip, Gumroad, Stripe, Bandcamp or another checkout solution. For now, this page is prepared for previews, track metadata and future external checkout links.
+          Direct digital downloads. Support independent music.
         </p>
       </main>
 
@@ -536,82 +651,113 @@ const tracks = [
       </footer>
     </div>
 
+    <dialog class="demo-dialog" id="store-demo"><h2>Purchase preview</h2><p data-demo-summary></p><p>Demo only. No payment or download is available.</p><form method="dialog"><button>Close</button></form></dialog>
     <PrivacyConsent />
 
     <script>
-      const players = document.querySelectorAll("[data-player]");
+const players = document.querySelectorAll<HTMLAudioElement>("audio");
+const fmt=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
+document.querySelectorAll<HTMLElement>(".wave-player").forEach(el=>{
+const a=el.querySelector("audio")!, b=el.querySelector<HTMLButtonElement>(".wave-play")!, input=el.querySelector<HTMLInputElement>(".wave-seek input")!, time=el.querySelector<HTMLElement>(".wave-time span")!, progress=el.querySelector<HTMLElement>(".wave-progress")!, svg=el.querySelector(".wave-seek svg")!;
+const duration=Number(el.dataset.duration), start=Number(el.dataset.start), length=Number(el.dataset.length);let pending:number|null=null;
+const update=()=>{const t=Math.max(0,Math.min(length,pending??a.currentTime));input.value=String(t);time.textContent=fmt(Math.round(t))+" / 1:30";const position=(start+t)/duration;progress.style.left=(position*100)+"%";svg.querySelectorAll("rect").forEach((rect,i)=>{const at=(i+.5)/120;rect.setAttribute("fill",at>=start/duration&&at<=(start+length)/duration?(at<=position?"#d8ff3e":"#849b39"):"#444")});b.classList.toggle("is-playing",!a.paused);b.setAttribute("aria-label",a.paused?"Play":"Pause");};
+const mute=el.querySelector<HTMLButtonElement>(".wave-mute")!, level=el.querySelector<HTMLInputElement>(".wave-level")!;
+const syncVolume=()=>{level.value=String(a.muted?0:a.volume);mute.classList.toggle("is-muted",a.muted||a.volume===0);mute.setAttribute("aria-label",a.muted?"Unmute":"Mute");mute.setAttribute("aria-pressed",String(a.muted));};
+mute.addEventListener("click",()=>{a.muted=!a.muted;syncVolume();});level.addEventListener("input",()=>{a.volume=Number(level.value);a.muted=false;syncVolume();});a.addEventListener("volumechange",syncVolume);syncVolume();
+const controls=el.querySelector<HTMLElement>(".wave-controls")!;
+const showNative=()=>{controls.hidden=true;a.hidden=false;};
+const showCustom=()=>{a.hidden=true;controls.hidden=false;};
+b.addEventListener("click",()=>{if(a.paused){if(a.ended)a.currentTime=0;a.play().catch((err)=>{if(err.name!=="AbortError"&&a.paused)showNative();});}else a.pause();});
+input.addEventListener("input",()=>{const t=Math.max(0,Math.min(length,Number(input.value)));if(a.readyState===0){pending=t;a.load();}else a.currentTime=t;update();});
+a.addEventListener("loadedmetadata",()=>{if(pending!==null){a.currentTime=pending;pending=null;}update();});
+["timeupdate","play","pause","ended","seeked"].forEach(e=>a.addEventListener(e,update));a.addEventListener("error",showNative);a.addEventListener("playing",showCustom);showCustom();update();
+});
 
-      const formatTime = (seconds) => {
-        if (!Number.isFinite(seconds)) return "0:00";
+players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
 
-        const minutes = Math.floor(seconds / 60);
-        const remainingSeconds = Math.floor(seconds % 60)
-          .toString()
-          .padStart(2, "0");
+const cartForm = document.querySelector<HTMLFormElement>("#sandbox-cart-form");
+const cartItems = document.querySelector<HTMLElement>("[data-cart-items]");
+const cartFields = document.querySelector<HTMLElement>("[data-cart-fields]");
+const cartCount = document.querySelector<HTMLElement>("[data-cart-count]");
+const cartTotal = document.querySelector<HTMLElement>("[data-cart-total]");
+const cartEmpty = document.querySelector<HTMLElement>("[data-cart-empty]");
+const cartStatus = document.querySelector<HTMLElement>("[data-cart-status]");
+const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("button[type=submit]");
+const officialOrigin = location.origin === "https://itchylemon.com";
+const consentWrapper = cartForm?.querySelector<HTMLElement>("[data-live-consent-wrapper]");
+const consentFieldset = consentWrapper?.querySelector<HTMLFieldSetElement>("fieldset");
+const liveCheckout = officialOrigin && cartForm?.dataset.liveConfigured === "yes" && !!consentFieldset;
+const checkoutBase = liveCheckout ? "https://checkout.itchylemon.com" : "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev";
+const checkoutLabel = officialOrigin ? "CHECKOUT" : "TEST CHECKOUT";
+const checkoutStatusMessage = (ready:boolean) => officialOrigin ? (ready ? "Secure checkout ready." : "Checkout is not available yet.") : (ready ? "Test checkout ready. No real payments." : "Checkout sandbox is not connected yet. No real payments.");
+if(cartForm && liveCheckout)cartForm.action=checkoutBase+"/checkout";
+if(consentWrapper)consentWrapper.hidden=!liveCheckout;
+if(consentFieldset)consentFieldset.disabled=!liveCheckout;
+if(checkoutButton)checkoutButton.textContent=checkoutLabel;
+if(cartStatus)cartStatus.textContent=checkoutStatusMessage(false);
+if(officialOrigin){const note=document.querySelector<HTMLElement>(".private-note");if(note)note.textContent=liveCheckout?"90-second audio previews. Secure checkout.":"Store preview. 90-second audio previews. Checkout unavailable."; }
+const cart = new Map<string,{title:string,format:string,cents:number}>();
+let checkoutReady=false;
+const renderCart=()=>{
+ if(!cartItems||!cartFields||!cartCount||!cartTotal||!cartEmpty||!checkoutButton)return;
+ cartItems.replaceChildren();cartFields.replaceChildren();
+ let cents=0;
+ for(const [sku,p] of cart){
+  cents+=p.cents;
+  const item=document.createElement("li"),label=document.createElement("span"),remove=document.createElement("button"),field=document.createElement("input");
+  label.textContent=p.title+" — "+p.format+" · €"+(p.cents/100).toFixed(2);
+  remove.type="button";remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+p.title+" "+p.format);
+  remove.addEventListener("click",()=>{cart.delete(sku);renderCart()});item.append(label,remove);cartItems.append(item);
+  field.type="hidden";field.name="sku";field.value=sku;cartFields.append(field);
+ }
+ cartCount.textContent=cart.size+" item"+(cart.size===1?"":"s");cartTotal.textContent="€"+(cents/100).toFixed(2);cartEmpty.hidden=cart.size>0;
+ checkoutButton.disabled=checkoutSubmitting||!checkoutReady||cart.size===0||!!(liveCheckout&&!cartForm?.checkValidity());
+ document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>{const added=cart.has(b.dataset.cartSku||"");b.setAttribute("aria-pressed",String(added));b.setAttribute("aria-label",(added?"Remove ":"Add ")+(b.dataset.cartTitle||"")+" "+(b.dataset.cartFormat||"")+(added?" from cart":" to cart"));});
+};
+document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>b.addEventListener("click",()=>{
+ const sku=b.dataset.cartSku||"",cents=Number(b.dataset.cartCents);
+ if(!/^(amsterdam|blasted|inmyveins|wideopen):(mp3|wav)$/.test(sku)||!Number.isSafeInteger(cents))return;
+ if(cart.has(sku))cart.delete(sku);else cart.set(sku,{title:b.dataset.cartTitle||"",format:b.dataset.cartFormat||"",cents});
+ renderCart();if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);
+}));
+const checkoutAttemptField=document.querySelector<HTMLInputElement>("#sandbox-attempt-id");
+const checkoutAttemptStorage=liveCheckout?"itchylemon-store-live-attempt-v1":"itchylemon-store-sandbox-attempt-v1";
+type StoreAttempt={cart:string;id:string;created:number};
+let cachedAttempt:StoreAttempt|null=null;
+try{
+ if(new URLSearchParams(location.search).get("order")==="complete"){
+  sessionStorage.removeItem(checkoutAttemptStorage);
+  history.replaceState(null,"",location.pathname);
+ }else{
+  const raw=sessionStorage.getItem(checkoutAttemptStorage);
+  if(raw)cachedAttempt=JSON.parse(raw);
+ }
+}catch{/* session storage can be disabled; memory fallback remains available */}
+function attemptForCart(){
+ const signature=[...cart.keys()].sort().join(",");
+ const now=Date.now();
+ if(cachedAttempt?.cart===signature&&/^[a-f0-9]{64}$/.test(cachedAttempt.id)&&Number.isSafeInteger(cachedAttempt.created)&&cachedAttempt.created<=now&&now-cachedAttempt.created<86400000)return cachedAttempt.id;
+ const id=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
+ cachedAttempt={cart:signature,id,created:now};
+ try{sessionStorage.setItem(checkoutAttemptStorage,JSON.stringify(cachedAttempt))}catch{}
+ return id;
+}
+let checkoutSubmitting=false;
+cartForm?.addEventListener("submit",e=>{
+ if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField||(officialOrigin&&!liveCheckout)||(liveCheckout&&!cartForm.checkValidity())){e.preventDefault();return}
+ try{checkoutAttemptField.value=attemptForCart()}catch{e.preventDefault();if(cartStatus)cartStatus.textContent="Unable to initialize secure checkout. Please refresh.";return}
+ checkoutSubmitting=true;
+ if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}
+});
+consentFieldset?.addEventListener("change",renderCart);
+window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent=checkoutLabel;renderCart()});
+renderCart();
+if(!officialOrigin||liveCheckout)fetch(checkoutBase+"/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);renderCart()}).catch(()=>{});
 
-        return `${minutes}:${remainingSeconds}`;
-      };
-
-      const pauseOtherPlayers = (currentAudio) => {
-        players.forEach((player) => {
-          const audio = player.querySelector("audio");
-          const playButton = player.querySelector("[data-play]");
-          const status = player.querySelector("[data-status]");
-
-          if (audio !== currentAudio) {
-            audio.pause();
-            playButton.textContent = "▶";
-            status.textContent = "Preview";
-          }
-        });
-      };
-
-      players.forEach((player) => {
-        const audio = player.querySelector("audio");
-        const playButton = player.querySelector("[data-play]");
-        const progress = player.querySelector("[data-progress]");
-        const currentTime = player.querySelector("[data-current]");
-        const duration = player.querySelector("[data-duration]");
-        const status = player.querySelector("[data-status]");
-
-        audio.addEventListener("loadedmetadata", () => {
-          duration.textContent = formatTime(audio.duration);
-        });
-
-        playButton.addEventListener("click", () => {
-          if (audio.paused) {
-            pauseOtherPlayers(audio);
-            audio.play();
-            playButton.textContent = "❚❚";
-            status.textContent = "Playing";
-          } else {
-            audio.pause();
-            playButton.textContent = "▶";
-            status.textContent = "Paused";
-          }
-        });
-
-        audio.addEventListener("timeupdate", () => {
-          if (audio.duration) {
-            progress.value = (audio.currentTime / audio.duration) * 1000;
-          }
-
-          currentTime.textContent = formatTime(audio.currentTime);
-        });
-
-        progress.addEventListener("input", () => {
-          if (audio.duration) {
-            audio.currentTime = (progress.value / 1000) * audio.duration;
-          }
-        });
-
-        audio.addEventListener("ended", () => {
-          playButton.textContent = "▶";
-          status.textContent = "Preview";
-          progress.value = 0;
-          currentTime.textContent = "0:00";
-        });
-      });
-    </script>
+const dialog = document.querySelector<HTMLDialogElement>("#store-demo");
+const summary = dialog?.querySelector("[data-demo-summary]");
+document.querySelectorAll<HTMLButtonElement>("[data-demo]").forEach(button => button.addEventListener("click", () => { if(summary) summary.textContent = [button.dataset.track,button.dataset.demo,button.dataset.price].join(" · "); dialog?.showModal(); }));
+document.querySelectorAll<HTMLSelectElement>("[data-demo-stem]").forEach(select => select.addEventListener("change", () => { if(select.value === "demo"){ if(summary) summary.textContent = select.dataset.demoStem + " · Individual Stem · €3.99 — No stems uploaded yet."; dialog?.showModal(); select.value = ""; }}));
+</script>
   </body>
 </html>
