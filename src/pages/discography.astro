@@ -984,6 +984,109 @@ const releases = [
       const catalogueFrame = document.querySelector("[data-catalogue-frame]");
       const listenButtons = document.querySelectorAll("[data-player-type]");
 
+      // Request playback only after a visitor chooses a track. The normal
+      // embedded controls remain available if the browser blocks autoplay.
+      let spotifyApiPromise;
+      let spotifyController;
+      let playerRequest = 0;
+
+      const loadSpotifyApi = () => {
+        if (!spotifyApiPromise) {
+          spotifyApiPromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            const timer = window.setTimeout(() => {
+              script.remove();
+              reject(new Error("Spotify iframe API timed out"));
+            }, 5000);
+            window.onSpotifyIframeApiReady = (api) => {
+              window.clearTimeout(timer);
+              resolve(api);
+            };
+            script.src = "https://open.spotify.com/embed/iframe-api/v1";
+            script.async = true;
+            script.onerror = () => {
+              window.clearTimeout(timer);
+              script.remove();
+              reject(new Error("Spotify iframe API unavailable"));
+            };
+            document.head.appendChild(script);
+          }).catch((error) => {
+            spotifyApiPromise = undefined;
+            throw error;
+          });
+        }
+        return spotifyApiPromise;
+      };
+
+      const cancelSpotifyPlayback = () => {
+        playerRequest += 1;
+        if (spotifyController) {
+          try { spotifyController.destroy(); } catch { /* Frame is cleared below. */ }
+          spotifyController = undefined;
+        }
+      };
+
+      const showSpotifyPlayer = (embedUrl, request) => {
+        if (!catalogueFrame) return;
+        const fallback = () => {
+          if (request !== playerRequest) return;
+          if (spotifyController) {
+            try { spotifyController.destroy(); } catch { /* Replace the failed embed. */ }
+            spotifyController = undefined;
+          }
+          catalogueFrame.innerHTML = `
+            <iframe
+              src="${embedUrl}"
+              width="100%"
+              height="80"
+              frameborder="0"
+              allowfullscreen
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              title="Spotify player"
+            ></iframe>
+          `;
+        };
+
+        const mount = document.createElement("div");
+        catalogueFrame.replaceChildren(mount);
+        const url = new URL(embedUrl);
+        const trackId = url.pathname.match(/^\/embed\/track\/([a-zA-Z0-9]+)$/)?.[1];
+        if (!trackId) { fallback(); return; }
+
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          fallback();
+        }, 7000);
+
+        loadSpotifyApi().then((api) => {
+          if (settled || request !== playerRequest) {
+            window.clearTimeout(timer);
+            return;
+          }
+          api.createController(mount, { uri: `spotify:track:${trackId}`, width: "100%", height: 80 }, (controller) => {
+            if (settled || request !== playerRequest) {
+              try { controller.destroy(); } catch { /* Stale request. */ }
+              return;
+            }
+            spotifyController = controller;
+            controller.addListener("ready", () => {
+              if (settled || request !== playerRequest) return;
+              settled = true;
+              window.clearTimeout(timer);
+              // A denied autoplay must not replace the usable manual controls.
+              try { controller.play(); } catch { /* Manual play remains available. */ }
+            });
+          });
+        }).catch(() => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          fallback();
+        });
+      };
+
       const resetActiveListenButtons = () => {
         listenButtons.forEach((button) => {
           button.classList.remove("is-active");
@@ -1047,6 +1150,7 @@ const releases = [
       };
 
       const hideCataloguePlayer = () => {
+        cancelSpotifyPlayback();
         cataloguePlayer?.classList.remove("is-visible");
         document.body.classList.remove("catalogue-player-visible");
 
@@ -1065,6 +1169,7 @@ const releases = [
         const beatportPreviewId = button.getAttribute("data-beatport-preview-id");
         const traxsourcePreviewId = button.getAttribute("data-traxsource-preview-id");
 
+        cancelSpotifyPlayback();
         document.dispatchEvent(new CustomEvent("itchy-lemon-close-mixcloud-player"));
 
         resetActiveListenButtons();
@@ -1075,18 +1180,7 @@ const releases = [
         if (playerType === "spotify" && spotifyEmbedUrl && catalogueFrame) {
           catalogueFrame.classList.add("is-spotify");
 
-          catalogueFrame.innerHTML = `
-            <iframe
-              src="${spotifyEmbedUrl}"
-              width="100%"
-              height="80"
-              frameborder="0"
-              allowfullscreen
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              title="Spotify player"
-            ></iframe>
-          `;
+          showSpotifyPlayer(spotifyEmbedUrl, playerRequest);
         }
 
         if (playerType === "beatport" && beatportPreviewId && catalogueFrame) {
