@@ -33,5 +33,7 @@ export async function onRequest(ctx) {
   const response=await ctx.next();
   const headers=new Headers(response.headers);
   for(const [key,value] of Object.entries(privateHeaders))headers.set(key,value);
+  // Preserve only the HTTPS origin for authorized cross-origin checkout form POSTs.
+  headers.set("Referrer-Policy","strict-origin");
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
