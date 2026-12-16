@@ -648,7 +648,8 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 @media (hover:hover) and (pointer:fine){.product-action .producer-availability:not([data-hover-suppressed]):hover{background:rgba(216,255,62,.07)}}
 .product-action .producer-availability:focus:not(:focus-visible){outline:none}
 .product-action .producer-availability:focus-visible{outline:2px solid #d8ff3e;outline-offset:3px}
-.producer-notice .checkout-review-head {margin-bottom:20px}
+.producer-notice .checkout-review-head {margin-bottom:0}
+.producer-notice .checkout-review-head h2 {font-size:16px;font-weight:400;letter-spacing:0;line-height:1.4}
 </style>
   </head>
 
@@ -749,7 +750,6 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 
     <dialog class="checkout-review producer-notice" aria-labelledby="producer-notice-title" data-producer-notice>
       <div class="checkout-review-head"><h2 id="producer-notice-title">Currently unavailable</h2><button type="button" class="checkout-review-close" data-producer-notice-close aria-label="Close notice">×</button></div>
-      <button type="button" class="sandbox-checkout" data-producer-notice-close>CLOSE</button>
     </dialog>
 
     <PrivacyConsent />
