@@ -26,8 +26,20 @@ async function sendStoreEmail(env,to,message){
  if(result?.id!==id||result.status!=="sent")throw Error("Relay did not confirm send");
 }
 
+// Private checkout is separately authorised, never a public legal/fiscal approval.
+function privateLiveMode(env){return env.PRIVATE_CHECKOUT_MODE==="true"&&env.TERMS_VERSION==="0.3-private-20261216"&&/^[a-f0-9]{64}$/.test(env.STORE_PRIVATE_CHECKOUT_SECRET||"")}
+function publicReleaseReady(env){return env.PRIVATE_CHECKOUT_MODE!=="true"&&!String(env.TERMS_VERSION||"").startsWith("0.3-private")&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"}
+async function verifyPrivateCheckoutProof(proof,secret,now=Math.floor(Date.now()/1000)){
+ if(!/^[a-f0-9]{64}$/.test(secret||"")||typeof proof!=="string")return false;
+ const m=proof.match(/^([0-9]{10})\.([a-f0-9]{64})\.([a-f0-9]{64})$/);
+ if(!m)return false;
+ const t=Number(m[1]);if(t>now+30||now-t>1800)return false;
+ const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+ const sig=Uint8Array.from(m[3].match(/../g),v=>parseInt(v,16));
+ return crypto.subtle.verify("HMAC",key,sig,enc.encode("il-private-checkout-v1:"+m[1]+"."+m[2]));
+}
 function liveServiceReady(env){
- return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&env.RELEASE_APPROVED==="true"&&env.LEGAL_APPROVED==="true"&&env.TAX_SCOPE_APPROVED==="true"&&env.RIGHTS_APPROVED==="true"&&env.RATE_LIMITS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&mailTransportReady(env)&&typeof env.LIVE_CHECKOUT_LIMIT?.limit==="function"&&typeof env.LIVE_ACCESS_LIMIT?.limit==="function";
+ return env.LIVE_DELIVERY_ENABLED==="true"&&env.LIVE_WEBHOOK_ENABLED==="true"&&env.LIVE_EMAIL_ENABLED==="true"&&(publicReleaseReady(env)||privateLiveMode(env))&&env.RIGHTS_APPROVED==="true"&&env.LIVE_STORE_ORIGIN==="https://itchylemon.com"&&/^https:\/\/[a-z0-9.-]+$/.test(env.CHECKOUT_ORIGIN||"")&&/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_KEY||"")&&/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET||"")&&/^[a-f0-9]{64}$/.test(env.STORE_RECOVERY_SECRET||"")&&/^[A-Za-z0-9._-]{1,64}$/.test(env.TERMS_VERSION||"")&&env.STORE_EMAIL_FROM==="orders@mail.itchylemon.com"&&!!env.LIVE_ORDERS&&!!env.LIVE_MASTERS&&mailTransportReady(env)&&typeof env.LIVE_CHECKOUT_LIMIT?.limit==="function"&&typeof env.LIVE_ACCESS_LIMIT?.limit==="function";
 }
 
 function liveReady(env){return env.LIVE_CHECKOUT_ENABLED==="true"&&liveServiceReady(env)}
@@ -465,6 +477,7 @@ export default {async scheduled(_event,env){await processReissue(env)},async fet
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
    const raw=await req.text();if(raw.length>1024)return response("Invalid cart",400);
    const data=new URLSearchParams(raw);
+   if(privateLiveMode(env)&&!await verifyPrivateCheckoutProof(data.get("private_checkout_proof"),env.STORE_PRIVATE_CHECKOUT_SECRET))return response("Private checkout session expired or unauthorized. Return to STORE and refresh.",403);
    if(data.get("terms_version")!==env.TERMS_VERSION||data.get("immediate_delivery")!=="yes"||data.get("withdrawal_ack")!=="yes")return response("Digital delivery consent required",400);
    if(!await archivedTerms(env.LIVE_ORDERS,env.TERMS_VERSION))return response("Sales terms temporarily unavailable",503);
    let cart;try{cart=validateCart(data.getAll("sku"))}catch{return response("Invalid cart",400)}
