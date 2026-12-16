@@ -1,6 +1,7 @@
 ---
-import { getApprovedStoreTerms, storeTermsDraft, storeTermsPreviewVersion } from "../../data/storeTerms";
+import { getApprovedStoreTerms, getPrivateStoreTerms } from "../../data/storeTerms";
 const terms = getApprovedStoreTerms();
+const privateTerms = getPrivateStoreTerms();
 ---
 <!doctype html>
 <html lang="en">
@@ -28,7 +29,7 @@ const terms = getApprovedStoreTerms();
       {terms ? (
         <><p class="version">Version: {terms.version}</p><div class="terms">{terms.content}</div></>
       ) : (
-        <><p class="version">Private preview · Version {storeTermsPreviewVersion} · Not yet in force</p><p>Commercial purchases are not yet enabled.</p><div class="terms">{storeTermsDraft}</div></>
+        <><p class="version">Private checkout · Version {privateTerms.version} · Provisional</p><p>Authorised for private review only. Not a public launch or legal clearance. Do not complete a payment before commercial clearance.</p><div class="terms">{privateTerms.content}</div></>
       )}
       <p><a href="/store/">Return to STORE</a></p>
     </main>
