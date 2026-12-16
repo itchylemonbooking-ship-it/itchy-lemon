@@ -28,6 +28,16 @@ const fullCatalogueLinks = [
   },
 ];
 
+// Editorial selection: retain the full records for reversible visibility changes.
+const hiddenReleaseTitles = new Set([
+  "Love's To Be Loved",
+  "The Way",
+  "Welcome 2 Club In",
+  "When You're In Love",
+  "Sunday Morning",
+  "This Time",
+]);
+
 const releases = [
   ...originalReleases.map((release) => ({
     year: release.year,
@@ -761,6 +771,24 @@ const releases = [
         color: var(--acid);
       }
 
+      footer :global([data-privacy-consent-settings]) {
+        position: static;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        letter-spacing: normal;
+        text-transform: none;
+        backdrop-filter: none;
+        margin-left: 8px;
+      }
+
+      footer :global([data-privacy-consent-settings]:hover),
+      footer :global([data-privacy-consent-settings]:focus-visible) {
+        color: var(--acid);
+      }
+
       @media (max-width: 1024px) {
         .page {
           padding: 22px;
@@ -860,7 +888,7 @@ const releases = [
         </p>
 
         <section class="release-list">
-          {releases.map((release) => (
+          {releases.filter((release) => !hiddenReleaseTitles.has(release.title)).map((release) => (
             <article class="release">
               <div class="year">{release.year}</div>
 
@@ -939,18 +967,17 @@ const releases = [
 
       <footer>
         <span>© 2026 Itchy Lemon. All rights reserved.</span>
-        <span>
+        <div>
           Selected releases · Beatport · Traxsource · Amazon Music · Apple Music · Spotify ·
           <a href="/privacy-policy">Privacy Policy</a>
-        </span>
+          <PrivacyConsent />
+        </div>
       </footer>
     </div>
 
     <div class="catalogue-preview-player" data-catalogue-player role="region" aria-label="Catalogue player">
       <div class="catalogue-preview-frame" data-catalogue-frame></div>
     </div>
-
-    <PrivacyConsent />
 
     <script>
       const cataloguePlayer = document.querySelector("[data-catalogue-player]");
