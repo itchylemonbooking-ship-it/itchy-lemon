@@ -238,6 +238,7 @@ async function handleWebhook(req,env){
  const snapshot=evt.data?.object,id=snapshot?.id;
  if(snapshot?.metadata?.purpose!=="itchy-lemon-store-live"||!snapshot?.metadata?.owner)return response("Ignored unrelated checkout",200);
  if(!/^cs_live_[A-Za-z0-9]+$/.test(id||""))return response("Invalid session",400);
+ if(!liveServiceReady(env))return response("STORE fulfillment not yet available",503);
  const db=env.LIVE_ORDERS,seen=await db.prepare("SELECT event_id FROM live_webhook_events WHERE event_id=?").bind(evt.id).first();
  if(seen)return response("Already processed",200);
  const s=await stripe(env,"checkout/sessions/"+encodeURIComponent(id));
@@ -449,10 +450,11 @@ export default {async scheduled(_event,env){await processReissue(env)},async fet
   if(u.pathname==="/status"&&req.method==="GET"&&u.origin===env.CHECKOUT_ORIGIN&&req.headers.get("Origin")===env.LIVE_STORE_ORIGIN){
    return new Response(JSON.stringify({ready}),{headers:{...headers,"Content-Type":"application/json","Access-Control-Allow-Origin":env.LIVE_STORE_ORIGIN,"Vary":"Origin"}});
   }
-  if(!liveServiceReady(env))return response("Store unavailable",503);
-  // Only an explicitly configured HTTPS live origin can receive requests.
+  // Receive authenticated Stripe notifications independently of the new-sales gate.
+  // Never process STORE fulfillment before all fulfillment prerequisites are ready.
   if(u.origin!==env.CHECKOUT_ORIGIN||!u.origin.startsWith("https://"))return response("Not found",404);
   if(u.pathname==="/webhook"&&req.method==="POST")return await handleWebhook(req,env);
+  if(!liveServiceReady(env))return response("Store unavailable",503);
   if(["/checkout","/recover","/recover/check","/receipt","/download"].includes(u.pathname)){
    const limited=await limitCustomerRequest(req,env,u.pathname);if(limited)return limited;
   }
