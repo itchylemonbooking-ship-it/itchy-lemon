@@ -310,8 +310,11 @@ export default {async fetch(req,env){
  try{
   const u=new URL(req.url);
   const ready=env.CHECKOUT_SANDBOX_ENABLED==="true"&&/^sk_test_[A-Za-z0-9]+$/.test(env.STRIPE_TEST_KEY||"");
-  if(u.pathname==="/status"&&req.method==="GET"&&u.origin===env.CHECKOUT_ORIGIN&&req.headers.get("Origin")===env.STORE_PREVIEW_ORIGIN){
-   return new Response(JSON.stringify({ready}),{headers:{...headers,"Content-Type":"application/json","Access-Control-Allow-Origin":env.STORE_PREVIEW_ORIGIN,"Vary":"Origin"}});
+  // Explicit private STORE rehearsal origin; only test-mode sessions are permitted.
+  const requestOrigin=req.headers.get("Origin");
+  const allowedStoreOrigin=origin=>origin===env.STORE_PREVIEW_ORIGIN||origin==="https://itchylemon.com";
+  if(u.pathname==="/status"&&req.method==="GET"&&u.origin===env.CHECKOUT_ORIGIN&&allowedStoreOrigin(requestOrigin)){
+   return new Response(JSON.stringify({ready}),{headers:{...headers,"Content-Type":"application/json","Access-Control-Allow-Origin":requestOrigin,"Vary":"Origin"}});
   }
   if(!ready)return response("Checkout sandbox disabled",503);
   // Only an explicitly configured HTTPS sandbox origin can receive requests.
@@ -320,7 +323,7 @@ export default {async fetch(req,env){
   if(u.pathname==="/recover"||u.pathname==="/recover/check")return await handleRecovery(req,env);
   if(u.pathname==="/wav-pilot")return await handleWavPilotEmail(req,env);
   if(u.pathname==="/checkout"&&req.method==="POST"){
-   if(req.headers.get("Origin")!==env.STORE_PREVIEW_ORIGIN)return response("Forbidden",403);
+   if(!allowedStoreOrigin(requestOrigin))return response("Forbidden",403);
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
    const raw=await req.text();if(raw.length>1024)return response("Invalid cart",400);
    const data=new URLSearchParams(raw);
@@ -338,7 +341,7 @@ export default {async fetch(req,env){
     if(previous.id!==attempt.session_id)return response("Invalid test session",502);
     return checkoutRedirect(previous,cart,owner,browser,u.origin);
    }
-   const body=new URLSearchParams({mode:"payment","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.STORE_PREVIEW_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
+   const body=new URLSearchParams({mode:"payment","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:requestOrigin+"/store/","metadata[store_origin]":requestOrigin,"metadata[purpose]":"itchy-lemon-store-test","metadata[owner]":owner,"metadata[skus]":cart.skus.join(",")});
    cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
    let s;try{s=await stripe(env,"checkout/sessions",body,owner)}catch(e){if(e?.stripeDiagnostic?.status===409)return response("Checkout already being created. Return to STORE and retry the same cart.",409);throw e}
    const redirect=checkoutRedirect(s,cart,owner,browser,u.origin);
@@ -373,7 +376,7 @@ export default {async fetch(req,env){
    let deliveryReady=false;try{deliveryReady=await ensureOrder(env,s,cart,owner)}catch{}
    let invoice=null;
    if(typeof s.invoice==="string"&&/^in_[A-Za-z0-9]+$/.test(s.invoice)){try{invoice=await stripe(env,"invoices/"+encodeURIComponent(s.invoice))}catch{}}
-   return confirmationPage(cart,s,invoice,env.STORE_PREVIEW_ORIGIN,deliveryReady,deliveryReady&&masterPilotAllowed(env,s,recovered,cart,owner));
+   return confirmationPage(cart,s,invoice,allowedStoreOrigin(s.metadata?.store_origin)?s.metadata.store_origin:env.STORE_PREVIEW_ORIGIN,deliveryReady,deliveryReady&&masterPilotAllowed(env,s,recovered,cart,owner));
   }
   return response("Not found",404);
  }catch(e){if(e?.stripeDiagnostic){const d=e.stripeDiagnostic;return response("Checkout sandbox unavailable — Stripe HTTP "+d.status+"; code: "+d.code+"; param: "+d.param+"; request: "+d.request,502)}return response("Checkout sandbox unavailable — Worker error",503)}
