@@ -42,11 +42,9 @@ function doPost(e) {
     if (mode !== 'test' && mode !== 'live') return relayResponse_('disabled', id);
     if (payload.action === 'ping') return relayResponse_('ready', id);
     if (payload.action !== 'send' || typeof payload.to !== 'string' || payload.to.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(payload.to)) return relayResponse_('rejected', id);
-    const testRecipients = [props.getProperty('STORE_MAIL_TEST_TO'), props.getProperty('STORE_MAIL_TEST_TO_EXTRA')].filter(Boolean).map(function(v) { return v.trim().toLowerCase(); });
-    if (mode === 'test' && !testRecipients.includes(payload.to.trim().toLowerCase())) return relayResponse_('rejected', id);
+    if (mode === 'test' && payload.to !== props.getProperty('STORE_MAIL_TEST_TO')) return relayResponse_('rejected', id);
     if (mode === 'live' && payload.test === true) return relayResponse_('rejected', id);
-    if (!['Itchy Lemon | Your order confirmation','Itchy Lemon | Your renewed order access','Itchy Lemon | STORE email test','Itchy Lemon | Your order confirmation [TEST]'].includes(payload.subject)) return relayResponse_('rejected', id);
-    if (payload.subject === 'Itchy Lemon | Your order confirmation [TEST]' && (mode !== 'test' || payload.test !== true)) return relayResponse_('rejected', id);
+    if (!['Itchy Lemon | Your order confirmation','Itchy Lemon | Your renewed order access','Itchy Lemon | STORE email test'].includes(payload.subject)) return relayResponse_('rejected', id);
     if (payload.subject === 'Itchy Lemon | STORE email test' && mode !== 'test') return relayResponse_('rejected', id);
     if (typeof payload.text !== 'string' || !payload.text || payload.text.length > 65000 || typeof payload.html !== 'string' || !payload.html || payload.html.length > 110000) return relayResponse_('rejected', id);
     const lock = LockService.getScriptLock();
