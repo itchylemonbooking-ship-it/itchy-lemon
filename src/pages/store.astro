@@ -130,8 +130,10 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
         max-width: 780px;
         font-size: clamp(22px, 3vw, 34px);
         line-height: 1.16;
-        color: var(--text);
+        color: var(--muted);
       }
+
+      .lead .accent { color: var(--acid); }
 
       .private-note {
         margin-top: 42px;
@@ -633,7 +635,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
         <h1>Store</h1>
 
         <p class="lead">
-          Original music. Direct from the artist.
+          Original music. <span class="accent">Direct from the artist.</span>
         </p>
 
         <section class="sandbox-cart" aria-label="Shopping cart" data-collapsed="true">
