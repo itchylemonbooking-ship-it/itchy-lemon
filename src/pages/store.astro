@@ -569,7 +569,18 @@ body {background:#101010;color:#fff}
 .sandbox-cart :global(.cart-remove:hover),.sandbox-cart :global(.cart-remove:focus-visible){color:#d8ff3e;background:#262626}
 .sandbox-cart-total{margin:8px 0;font-size:14px}.sandbox-cart-total strong:last-child{color:#d8ff3e}
 .sandbox-cart [data-cart-status],.sandbox-cart [data-cart-empty]{margin:6px 0 0;line-height:1.3}
-.sandbox-cart .cart-private-note{font-size:11px;color:#a7adb8;line-height:1.35;margin:4px 0 6px}
+.checkout-review{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;border:1px solid #444;border-radius:12px;background:#191919;color:#f5f5f5;padding:20px;margin:auto}
+.checkout-review::backdrop{background:rgba(0,0,0,.78)}
+.checkout-review-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.checkout-review-head h2{margin:0;font-size:17px;letter-spacing:.04em}
+.checkout-review-close{appearance:none;flex:none;width:36px;height:36px;border:1px solid #444;border-radius:6px;background:transparent;color:#f5f5f5;font:400 24px/1 Arial,sans-serif;cursor:pointer}
+.checkout-review-close:focus-visible{outline:2px solid #d8ff3e}
+.checkout-review-total{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #444;padding:0 0 12px;margin:0 0 14px;font-size:14px}
+.checkout-review-total strong:last-child{color:#d8ff3e;font-size:18px}
+.checkout-review .cart-private-note{font-size:11px;color:#a7adb8;line-height:1.35;margin:8px 0}
+.checkout-review .checkout-review-back{display:block;width:100%;margin-top:8px;padding:8px;border:0;background:transparent;color:#a7adb8;font:inherit;font-size:12px;cursor:pointer}
+.checkout-review .checkout-review-back:focus-visible{outline:2px solid #d8ff3e}
+@media(max-width:620px){.checkout-review{padding:16px}}
 .sandbox-checkout{width:100%;border:1px solid #d8ff3e;background:#d8ff3e;color:#101010;border-radius:6px;min-height:44px;font:inherit;font-weight:700;cursor:pointer}.sandbox-checkout:disabled{opacity:.55;cursor:not-allowed}
 .cart-mini-total,.cart-toggle{display:none}
 @media(max-width:620px){
@@ -617,8 +628,15 @@ body {background:#101010;color:#fff}
           <form method="post" action="https://checkout.itchylemon.com/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"} data-private-checkout={privateMode ? "yes" : "no"}>
             <div data-cart-fields></div>
             <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
-            {privateMode && <input type="hidden" name="private_checkout_proof" value="" />}<div data-live-consent-wrapper hidden>{privateMode && <p class="cart-private-note">Private checkout · Do not pay before commercial clearance.</p>}<StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} /></div>
-            <button type="submit" class="sandbox-checkout" disabled>CHECKOUT</button>
+            {privateMode && <input type="hidden" name="private_checkout_proof" value="" />}
+            <button type="button" class="sandbox-checkout" data-open-checkout disabled>CHECKOUT</button>
+            <dialog class="checkout-review" aria-labelledby="checkout-review-title" data-checkout-review>
+              <div class="checkout-review-head"><h2 id="checkout-review-title">FINALISE ORDER</h2><button type="button" class="checkout-review-close" data-close-checkout aria-label="Close checkout">×</button></div>
+              <div class="checkout-review-total"><span data-review-count>0 items</span><strong data-review-total>€0.00</strong></div>
+              <div data-live-consent-wrapper hidden><StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} />{privateMode && <p class="cart-private-note">Private checkout · Do not pay before commercial clearance.</p>}</div>
+              <button type="submit" class="sandbox-checkout" data-confirm-checkout disabled>CONTINUE TO PAYMENT</button>
+              <button type="button" class="checkout-review-back" data-back-checkout>Back to cart</button>
+            </dialog>
           </form>
           <p data-cart-status role="status">Checking checkout availability…</p>
           </div>
@@ -724,7 +742,11 @@ cartToggle?.addEventListener("click",()=>{
  cartToggle.setAttribute("aria-expanded",String(expand));
  cartToggle.textContent=expand?"HIDE":"VIEW CART";
 });
-const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("button[type=submit]");
+const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("[data-open-checkout]");
+const checkoutReview = cartForm?.querySelector<HTMLDialogElement>("[data-checkout-review]");
+const confirmButton = cartForm?.querySelector<HTMLButtonElement>("[data-confirm-checkout]");
+const reviewCount = checkoutReview?.querySelector<HTMLElement>("[data-review-count]");
+const reviewTotal = checkoutReview?.querySelector<HTMLElement>("[data-review-total]");
 const officialOrigin = location.origin === "https://itchylemon.com";
 const consentWrapper = cartForm?.querySelector<HTMLElement>("[data-live-consent-wrapper]");
 const consentFieldset = consentWrapper?.querySelector<HTMLFieldSetElement>("fieldset");
@@ -741,7 +763,7 @@ const checkoutLabel = sandboxCheckout ? "TEST CHECKOUT" : "CHECKOUT";
 const checkoutStatusMessage = (ready:boolean) => sandboxCheckout ? (ready ? "Test mode — no real payments." : "Test checkout currently unavailable.") : (ready ? "Secure checkout." : "Checkout currently unavailable.");
 if(cartForm && checkoutAllowed)cartForm.action=checkoutBase+"/checkout";
 if(consentWrapper)consentWrapper.hidden=!officialOrigin;
-if(consentFieldset)consentFieldset.disabled=!officialOrigin;
+if(consentFieldset)consentFieldset.disabled=true;
 if(checkoutButton)checkoutButton.textContent=checkoutLabel;
 if(cartStatus)cartStatus.textContent=checkoutStatusMessage(false);
 const cart = new Map<string,{title:string,format:string,cents:number}>();
@@ -761,7 +783,11 @@ const renderCart=()=>{
  cartCount.textContent=cart.size+" item"+(cart.size===1?"":"s");cartTotal.textContent="€"+(cents/100).toFixed(2);cartEmpty.hidden=cart.size>0;
  if(cartMiniTotal)cartMiniTotal.textContent=cartTotal.textContent;
  syncConsent();
- checkoutButton.disabled=checkoutSubmitting||!checkoutAllowed||!checkoutReady||cart.size===0||!!(liveCheckout&&!cartForm?.checkValidity());
+ const canContinue=!checkoutSubmitting&&checkoutAllowed&&checkoutReady&&cart.size>0;
+ checkoutButton.disabled=!canContinue;
+ if(reviewCount)reviewCount.textContent=cartCount.textContent;
+ if(reviewTotal)reviewTotal.textContent=cartTotal.textContent;
+ if(confirmButton)confirmButton.disabled=!canContinue||(liveCheckout&&(!checkoutReview?.open||!deliveryConsent?.checked||!cartForm?.checkValidity()));
  document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>{const added=cart.has(b.dataset.cartSku||"");b.setAttribute("aria-pressed",String(added));b.setAttribute("aria-label",(added?"Remove ":"Add ")+(b.dataset.cartTitle||"")+" "+(b.dataset.cartFormat||"")+(added?" from cart":" to cart"));});
 };
 document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>b.addEventListener("click",()=>{
@@ -793,15 +819,36 @@ function attemptForCart(){
  return id;
 }
 let checkoutSubmitting=false;
+const resetReview=()=>{
+ if(deliveryConsent)deliveryConsent.checked=false;
+ if(consentFieldset)consentFieldset.disabled=true;
+ syncConsent();
+ if(confirmButton)confirmButton.textContent="CONTINUE TO PAYMENT";
+ renderCart();
+};
+checkoutButton?.addEventListener("click",()=>{
+ if(!checkoutAllowed||!checkoutReady||!cart.size||checkoutSubmitting||!cartForm)return;
+ if(sandboxCheckout){cartForm.requestSubmit();return}
+ if(!liveCheckout||!checkoutReview||typeof checkoutReview.showModal!=="function"||!consentFieldset||!deliveryConsent)return;
+ if(checkoutReview.open)return;
+ deliveryConsent.checked=false;
+ consentFieldset.disabled=false;
+ checkoutReview.showModal();
+ renderCart();
+});
+checkoutReview?.querySelectorAll<HTMLButtonElement>("[data-close-checkout],[data-back-checkout]").forEach(b=>b.addEventListener("click",()=>{if(!checkoutSubmitting)checkoutReview.close()}));
+checkoutReview?.addEventListener("cancel",e=>{if(checkoutSubmitting)e.preventDefault()});
+checkoutReview?.addEventListener("close",resetReview);
 cartForm?.addEventListener("submit",e=>{
  syncConsent();
- if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField||!checkoutAllowed||(liveCheckout&&!cartForm.checkValidity())){e.preventDefault();return}
+ if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField||!checkoutAllowed||(liveCheckout&&(!checkoutReview?.open||!deliveryConsent?.checked||consentFieldset?.disabled!==false||!cartForm.checkValidity()))){e.preventDefault();return}
  try{checkoutAttemptField.value=attemptForCart()}catch{e.preventDefault();if(cartStatus)cartStatus.textContent="Unable to initialize secure checkout. Please refresh.";return}
  checkoutSubmitting=true;
  if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}
+ if(confirmButton){confirmButton.disabled=true;confirmButton.textContent="CONNECTING…";}
 });
 consentFieldset?.addEventListener("change",renderCart);
-window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent=checkoutLabel;renderCart()});
+window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent=checkoutLabel;if(checkoutReview?.open)checkoutReview.close();resetReview()});
 renderCart();
 if(checkoutAllowed)fetch(checkoutBase+"/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);renderCart()}).catch(()=>{});
 
