@@ -642,10 +642,12 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
   .wave-play {margin-top:1px}
 }
 
-/* Restore active-looking producer buttons; their only action is the availability notice. */
-.product-action .producer-availability {border-color:rgba(216,255,62,.42);cursor:pointer}
-.premium .product-action .producer-availability {border-color:var(--acid)}
-@media (hover:hover) and (pointer:fine){.product-action .producer-availability:hover{filter:brightness(1.13)}}
+/* Match the audio purchase controls: neutral resting state, subtle mouse hover,
+   no sticky mouse/touch highlight, and visible keyboard focus. */
+.product-action .producer-availability,.premium .product-action .producer-availability {background:rgba(7,9,12,.46);color:var(--text);border:1px solid var(--line);box-shadow:none;cursor:pointer}
+@media (hover:hover) and (pointer:fine){.product-action .producer-availability:not([data-hover-suppressed]):hover{background:rgba(216,255,62,.07)}}
+.product-action .producer-availability:focus:not(:focus-visible){outline:none}
+.product-action .producer-availability:focus-visible{outline:2px solid #d8ff3e;outline-offset:3px}
 .producer-notice .checkout-review-head {margin-bottom:20px}
 </style>
   </head>
@@ -754,7 +756,20 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 
     <script>
 const producerNotice=document.querySelector<HTMLDialogElement>("[data-producer-notice]");
-document.querySelectorAll<HTMLButtonElement>("[data-producer-availability]").forEach(b=>b.addEventListener("click",()=>{if(producerNotice&&!producerNotice.open)producerNotice.showModal();}));
+let producerTrigger:HTMLButtonElement|null=null;
+document.querySelectorAll<HTMLButtonElement>("[data-producer-availability]").forEach(b=>{
+ b.addEventListener("pointerleave",()=>b.removeAttribute("data-hover-suppressed"));
+ b.addEventListener("click",()=>{
+  if(!producerNotice||producerNotice.open)return;
+  producerTrigger=b;
+  b.setAttribute("data-hover-suppressed","");
+  producerNotice.showModal();
+ });
+});
+producerNotice?.addEventListener("close",()=>{
+ if(producerTrigger?.matches(":hover"))producerTrigger.setAttribute("data-hover-suppressed","");
+ producerTrigger=null;
+});
 producerNotice?.querySelectorAll<HTMLButtonElement>("[data-producer-notice-close]").forEach(b=>b.addEventListener("click",()=>producerNotice.close()));
 const players = document.querySelectorAll<HTMLAudioElement>("audio");
 const fmt=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
