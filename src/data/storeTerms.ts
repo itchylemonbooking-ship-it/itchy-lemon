@@ -7,5 +7,7 @@ export function getApprovedStoreTerms(): ApprovedStoreTerms | null {
   // The exact approved content must also be archived in D1 with its SHA-256.
   return null;
 }
+// Explicitly authorised for the password-protected private checkout only.
+export function getPrivateStoreTerms(): ApprovedStoreTerms { return {version:"0.3-private-20261216",content:storeTermsDraft}; }
 export const storeTermsPreviewVersion = "0.3-preview";
 export const storeTermsUrl = "/store/terms/";
