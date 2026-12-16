@@ -184,10 +184,38 @@ function buildOrderEmail(cart,session,link){
  const html='<div style="background:#101010;color:#f5f5f5;padding:28px;font:16px Arial,sans-serif"><p style="color:#d8ff3e;font-weight:bold">ITCHY LEMON</p><h1>Thank you for supporting Itchy Lemon.</h1><p>Your test order is confirmed.</p><ul>'+rows.map(v=>"<li>"+escapeHtml(v)+"</li>").join("")+'</ul><p><strong>Total: '+escapeHtml(euro(cart.total))+'</strong></p><p><a style="display:inline-block;background:#d8ff3e;color:#101010;padding:12px 20px;text-decoration:none;font-weight:bold" href="'+escapeHtml(link)+'">ACCESS YOUR ORDER</a></p><p>Access your Stripe invoice and test downloads within 24 hours of checkout.</p><p>Sandbox only. No real charge or commercial audio.</p></div>';
  return {subject:"Itchy Lemon | Your order confirmation [TEST]",text,html};
 }
+function sandboxMailReady(env){
+ if((env.STORE_MAIL_TRANSPORT||"cloudflare")==="cloudflare")return !!env.STORE_EMAIL&&!!env.STORE_EMAIL_FROM&&!!env.TEST_EMAIL_RECIPIENT;
+ if(env.STORE_MAIL_TRANSPORT!=="gmail"||!/^[a-f0-9]{64}$/.test(env.STORE_MAIL_SECRET||""))return false;
+ try{const u=new URL(env.STORE_MAIL_RELAY_URL);return u.origin==="https://script.google.com"&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)}catch{return false}
+}
+function sandboxRecipientAllowed(env,to){
+ if(typeof to!=="string")return false;
+ const allowed=[env.TEST_EMAIL_RECIPIENT,...(env.STORE_MAIL_TRANSPORT==="gmail"?[env.TEST_EMAIL_RECIPIENT_EXTRA]:[])].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim().toLowerCase());
+ return allowed.includes(to.trim().toLowerCase());
+}
+async function sendSandboxEmail(env,to,message){
+ if(!sandboxMailReady(env)||!sandboxRecipientAllowed(env,to))throw Error("Sandbox email unavailable");
+ if((env.STORE_MAIL_TRANSPORT||"cloudflare")==="cloudflare")return env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to,...message});
+ const id=nonce();
+ const payload=JSON.stringify({action:"send",id,created:Math.floor(Date.now()/1000),to,test:true,subject:message.subject,text:message.text,html:message.html});
+ const signature=tokenHex(await crypto.subtle.sign("HMAC",await recoveryKey(env.STORE_MAIL_SECRET),enc.encode("il-store-mail-v1:"+payload)));
+ const body=JSON.stringify({payload,signature});
+ if(body.length>200000)throw Error("Email exceeds relay limit");
+ let reply=await fetch(env.STORE_MAIL_RELAY_URL,{method:"POST",headers:{"Content-Type":"application/json"},body,redirect:"manual"});
+ if(reply.status===302||reply.status===303){
+  const u=new URL(reply.headers.get("Location")||"");
+  if(u.origin!=="https://script.googleusercontent.com"||u.username||u.password)throw Error("Unexpected relay redirect");
+  reply=await fetch(u.href,{method:"GET",redirect:"manual"});
+ }
+ if(!reply.ok)throw Error("Relay response unavailable");
+ const result=await reply.json();
+ if(result?.id!==id||result.status!=="sent")throw Error("Relay did not confirm send");
+}
 async function maybeSendOrderEmail(env,s,cart,owner){
- if(!recoveryEnabled(env)||!env.STORE_EMAIL||!env.STORE_EMAIL_FROM||!env.TEST_EMAIL_RECIPIENT)return;
+ if(!recoveryEnabled(env)||!sandboxMailReady(env)||!verifySession(s,cart,owner))return;
  const to=s.customer_details?.email;
- if(typeof to!=="string"||to.trim().toLowerCase()!==env.TEST_EMAIL_RECIPIENT.trim().toLowerCase())return;
+ if(!sandboxRecipientAllowed(env,to))return;
  const db=env.TEST_ORDERS,row=await db.prepare("SELECT * FROM sandbox_orders WHERE session_id=?").bind(s.id).first();
  if(!orderAllowsDelivery(row,s,cart,owner,Math.floor(Date.now()/1000))||!await currentCharge(env,s))return;
  const token=await createRecoveryToken(s.id,row.expires_at,env.STORE_RECOVERY_SECRET);
@@ -197,7 +225,7 @@ async function maybeSendOrderEmail(env,s,cart,owner){
  const claim=await db.prepare("INSERT OR IGNORE INTO sandbox_email_outbox(session_id,status,updated_at) VALUES(?,'sending',?)").bind(s.id,Math.floor(Date.now()/1000)).run();
  if(claim.meta?.changes!==1)return;
  try{
-  await env.STORE_EMAIL.send({from:env.STORE_EMAIL_FROM,to,subject:message.subject,text:message.text,html:message.html});
+  await sendSandboxEmail(env,to,message);
  }catch{
   await db.prepare("UPDATE sandbox_email_outbox SET status='failed_or_unknown',updated_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),s.id).run();
   return;
@@ -374,6 +402,8 @@ export default {async fetch(req,env){
     return response("ITCHY LEMON STORE — TEST DOWNLOAD ONLY\n"+p.title+" — "+p.format.toUpperCase()+"\nThis is a test fixture, not an audio file.\n",200,{"Content-Disposition":'attachment; filename="'+sku.replace(":","-")+'-TEST.txt"'});
    }
    let deliveryReady=false;try{deliveryReady=await ensureOrder(env,s,cart,owner)}catch{}
+   // Authenticated receipt can recover an unsent order; the durable outbox prevents duplicate attempts.
+   if(deliveryReady){try{await maybeSendOrderEmail(env,s,cart,owner)}catch{}}
    let invoice=null;
    if(typeof s.invoice==="string"&&/^in_[A-Za-z0-9]+$/.test(s.invoice)){try{invoice=await stripe(env,"invoices/"+encodeURIComponent(s.invoice))}catch{}}
    return confirmationPage(cart,s,invoice,allowedStoreOrigin(s.metadata?.store_origin)?s.metadata.store_origin:env.STORE_PREVIEW_ORIGIN,deliveryReady,deliveryReady&&masterPilotAllowed(env,s,recovered,cart,owner));
