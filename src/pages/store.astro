@@ -626,8 +626,6 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
           Original music. Direct from the artist.
         </p>
 
-        <section class="private-note" aria-label="Audio formats">90-second audio previews · MP3 320 kbps · Lossless WAV</section>
-
         <section class="sandbox-cart" aria-label="Shopping cart" data-collapsed="true">
           <div class="sandbox-cart-head"><h2>YOUR CART</h2><span data-cart-count>0 items</span><strong class="cart-mini-total" data-cart-mini-total>€0.00</strong><button class="cart-toggle" type="button" aria-controls="store-cart-body" aria-expanded="false">VIEW CART</button></div>
           <div class="cart-body" id="store-cart-body">
@@ -667,8 +665,8 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
                 <div class="audio-products"><h3 class="dj-heading">FOR DJS</h3>
                   {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
                     <div class:list={["audio-product", p.id === "wav" && "lossless", !auditedAudio.has(track.slug) && !canBuy(p) && "is-unavailable"]}>
-                      <strong>{auditedAudio.has(track.slug) || canBuy(p) ? `BUY ${p.id.toUpperCase()}` : p.id.toUpperCase()}</strong><span class="audio-format">{p.id === "mp3" ? "320 kbps" : "Lossless"}</span><span class="product-price">{price(p)}</span>
-                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : auditedAudio.has(track.slug) ? <button class="purchase" type="button" data-cart-sku={`${track.slug}:${p.id}`} data-cart-title={track.title} data-cart-format={p.id.toUpperCase()} data-cart-cents={p.cents}>BUY {p.id.toUpperCase()}</button> : <span class="availability-note">Currently unavailable</span>}
+                      <strong>{canBuy(p) ? `BUY ${p.id.toUpperCase()}` : auditedAudio.has(track.slug) ? "ADD TO CART" : p.id.toUpperCase()}</strong><span class="audio-format">{auditedAudio.has(track.slug) && !canBuy(p) ? (p.id === "mp3" ? "MP3 · 320 kbps" : "WAV · Lossless") : (p.id === "mp3" ? "320 kbps" : "Lossless")}</span><span class="product-price">{price(p)}</span>
+                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : auditedAudio.has(track.slug) ? <button class="purchase" type="button" data-cart-sku={`${track.slug}:${p.id}`} data-cart-title={track.title} data-cart-format={p.id.toUpperCase()} data-cart-cents={p.cents}>ADD TO CART</button> : <span class="availability-note">Currently unavailable</span>}
                     </div>
                   ))}
                 </div>
