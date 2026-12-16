@@ -641,6 +641,12 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
   .wave-seek {height:36px}
   .wave-play {margin-top:1px}
 }
+
+/* Restore active-looking producer buttons; their only action is the availability notice. */
+.product-action .producer-availability {border-color:rgba(216,255,62,.42);cursor:pointer}
+.premium .product-action .producer-availability {border-color:var(--acid)}
+@media (hover:hover) and (pointer:fine){.product-action .producer-availability:hover{filter:brightness(1.13)}}
+.producer-notice .checkout-review-head {margin-bottom:20px}
 </style>
   </head>
 
@@ -714,7 +720,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
                       </div>
                       <span class="product-price producer-price">{price(p)}{p.id === "stem" && <small> per stem</small>}</span>
                       <div class="product-action">
-                        {p.id !== "stem" && canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <span class="purchase unavailable-product">Currently unavailable</span>}
+                        {p.id !== "stem" && canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id === "stems" ? "STEMS PACK" : "PRODUCER PACK"}</a> : <button class="purchase producer-availability" type="button" data-producer-availability aria-haspopup="dialog">{p.id === "stem" ? "SELECT STEM" : p.id === "stems" ? "BUY STEMS PACK" : "BUY PRODUCER PACK"}</button>}
                       </div>
                     </div>
                   ))}
@@ -739,9 +745,17 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
       </footer>
     </div>
 
+    <dialog class="checkout-review producer-notice" aria-labelledby="producer-notice-title" data-producer-notice>
+      <div class="checkout-review-head"><h2 id="producer-notice-title">Currently unavailable</h2><button type="button" class="checkout-review-close" data-producer-notice-close aria-label="Close notice">×</button></div>
+      <button type="button" class="sandbox-checkout" data-producer-notice-close>CLOSE</button>
+    </dialog>
+
     <PrivacyConsent />
 
     <script>
+const producerNotice=document.querySelector<HTMLDialogElement>("[data-producer-notice]");
+document.querySelectorAll<HTMLButtonElement>("[data-producer-availability]").forEach(b=>b.addEventListener("click",()=>{if(producerNotice&&!producerNotice.open)producerNotice.showModal();}));
+producerNotice?.querySelectorAll<HTMLButtonElement>("[data-producer-notice-close]").forEach(b=>b.addEventListener("click",()=>producerNotice.close()));
 const players = document.querySelectorAll<HTMLAudioElement>("audio");
 const fmt=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 document.querySelectorAll<HTMLElement>(".wave-player").forEach(el=>{
