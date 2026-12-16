@@ -611,14 +611,14 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 .audio-product:has(.purchase:focus-visible){outline:2px solid #d8ff3e}
 .product-action .unavailable-product,.premium .product-action .unavailable-product{background:rgba(16,20,27,.52);color:var(--muted);border:1px solid var(--line);cursor:default;text-transform:none;font-weight:600;letter-spacing:0;opacity:1}.availability-note{font-size:12px;color:#a7adb8}.audio-product.is-unavailable{cursor:default}
 
-/* Desktop: center the product boxes with 20% of the section width on each side.
-   Keep the full-width section headings and dividers, and preserve mobile. */
+/* Align headings, dividers and product boxes on the same centered grid. */
+.audio-products,.producer-products {
+  width:80%;
+  min-width:0;
+  justify-self:center;
+}
 @media (min-width:1025px) {
-  .audio-products {grid-template-columns:20% minmax(0,1fr) 8px minmax(0,1fr) 20%;column-gap:0}
-  .audio-products > .audio-product:nth-of-type(1) {grid-column:2}
-  .audio-products > .audio-product:nth-of-type(2) {grid-column:4}
-  .producer-products > .producer-product {width:60%;min-width:0;justify-self:center}
-  .producer-products > .pack-terms {width:60%;justify-self:center}
+  .audio-products,.producer-products {width:60%}
 }
 </style>
   </head>
