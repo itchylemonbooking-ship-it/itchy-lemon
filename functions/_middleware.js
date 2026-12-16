@@ -19,6 +19,14 @@ async function matches(a,b) {
   const aa=new Uint8Array(x),bb=new Uint8Array(y);
   let diff=0;for(let i=0;i<aa.length;i++)diff|=aa[i]^bb[i];return diff===0;
 }
+async function privateCheckoutProof(secret) {
+  if(typeof secret!=="string"||!/^[a-f0-9]{64}$/.test(secret))return null;
+  const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
+  const message=Math.floor(Date.now()/1000)+"."+hex(crypto.getRandomValues(new Uint8Array(32)));
+  const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const sig=hex(await crypto.subtle.sign("HMAC",key,enc.encode("il-private-checkout-v1:"+message)));
+  return message+"."+sig;
+}
 export async function onRequest(ctx) {
   let path;
   try {path=decodeURIComponent(new URL(ctx.request.url).pathname).toLowerCase();}catch{return denied(503)}
@@ -35,5 +43,10 @@ export async function onRequest(ctx) {
   for(const [key,value] of Object.entries(privateHeaders))headers.set(key,value);
   // Preserve only the HTTPS origin for authorized cross-origin checkout form POSTs.
   headers.set("Referrer-Policy","strict-origin");
-  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+  const result=new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+  if(new URL(ctx.request.url).origin==="https://itchylemon.com" && (path==="/store"||path==="/store/"||path==="/store.html") && result.status===200 && result.headers.get("Content-Type")?.includes("text/html")){
+    const proof=await privateCheckoutProof(ctx.env.STORE_PRIVATE_CHECKOUT_SECRET);
+    if(proof)return new HTMLRewriter().on('input[name="private_checkout_proof"]',{element(el){el.setAttribute("value",proof)}}).transform(result);
+  }
+  return result;
 }
