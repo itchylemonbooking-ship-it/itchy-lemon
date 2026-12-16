@@ -622,6 +622,21 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 @media (min-width:1025px) {
   .audio-products,.producer-products {width:60%}
 }
+
+/* Mobile: keep artwork and track identification together, then give the player
+   the complete card width. Preserve desktop and product section widths. */
+@media (max-width:620px) {
+  .track-card {grid-template-rows:min-content minmax(0,1fr) auto auto auto}
+  .track-cover {grid-row:1/3}
+  .track-title {grid-row:1}
+  .track-artist {grid-row:2}
+  .store-player {grid-column:1/-1;grid-row:3;align-self:start;margin-top:8px}
+  .audio-products {grid-row:4}
+  .producer-products {grid-row:5}
+  .store-player .wave-player {padding:9px 12px}
+  .wave-controls {gap:12px}
+  .wave-level {width:64px}
+}
 </style>
   </head>
 
