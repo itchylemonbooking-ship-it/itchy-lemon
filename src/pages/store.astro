@@ -548,10 +548,10 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 .store-player audio::-webkit-media-controls-panel {padding-inline:0}
 .audio-product {position:relative;cursor:pointer}
 .audio-product .purchase::after {content:"";position:absolute;inset:0;border-radius:inherit}
-.audio-product:focus-within {outline:2px solid #d8ff3e;outline-offset:3px}
 .audio-product,.audio-product:not(.lossless),.audio-product.lossless,.producer-product,.producer-product.premium,.product-action .purchase,.product-action select {border-width:1px}
 .audio-product:not(.lossless),.audio-product.lossless,.product-action .purchase,.product-action select {border:1px solid var(--line);box-shadow:none}
-.audio-product:not(.is-unavailable):hover,.audio-product:has(.purchase[aria-pressed="true"]){border-color:rgba(216,255,62,.65);background:rgba(216,255,62,.07)}
+.audio-product:has(.purchase[aria-pressed="true"]){background:rgba(216,255,62,.07)}
+@media (hover:hover) and (pointer:fine){.audio-product:not(.is-unavailable):hover{background:rgba(216,255,62,.07)}}
 .audio-product.is-unavailable {border-color:var(--line);color:var(--muted)}
 .audio-product .purchase {position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;min-height:0}
 .audio-product {grid-template-rows:auto auto auto;align-content:center;min-height:0}
@@ -571,7 +571,8 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 .sandbox-cart :global(li){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.35}
 .sandbox-cart :global(li span){min-width:0;overflow-wrap:anywhere}
 .sandbox-cart :global(.cart-remove){appearance:none;border:0;border-radius:5px;background:transparent;color:#a7adb8;cursor:pointer;flex:none;width:36px;height:36px;font:400 22px/1 Arial,sans-serif}
-.sandbox-cart :global(.cart-remove:hover),.sandbox-cart :global(.cart-remove:focus-visible){color:var(--acid);background:rgba(216,255,62,.07)}
+.sandbox-cart :global(.cart-remove:focus-visible){color:var(--acid);background:rgba(216,255,62,.07)}
+@media (hover:hover) and (pointer:fine){.sandbox-cart :global(.cart-remove:hover){color:var(--acid);background:rgba(216,255,62,.07)}}
 .sandbox-cart-total{margin:8px 0;font-size:14px}.sandbox-cart-total strong:last-child{color:#d8ff3e}
 .sandbox-cart [data-cart-status],.sandbox-cart [data-cart-empty]{margin:6px 0 0;line-height:1.3}
 .checkout-review{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;border:1px solid rgba(216,255,62,.18);border-radius:24px;background:radial-gradient(circle at top right,rgba(216,255,62,.14),transparent 34%),rgba(7,9,12,.98);color:var(--text);padding:20px;margin:auto;box-shadow:0 24px 90px rgba(0,0,0,.6)}
@@ -588,10 +589,11 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 @media(max-width:620px){.checkout-review{padding:16px}}
 .sandbox-checkout{width:100%;border:1px solid var(--acid);background:var(--acid);color:#050608;border-radius:999px;min-height:44px;font:inherit;font-size:13px;font-weight:700;letter-spacing:.1em;cursor:pointer}.sandbox-checkout:disabled{opacity:.55;cursor:not-allowed}
 .sandbox-cart [data-open-checkout]{border-color:rgba(216,255,62,.42);background:rgba(216,255,62,.06);color:var(--acid);min-height:40px}
-.sandbox-cart [data-open-checkout]:enabled:hover{border-color:var(--acid);background:rgba(216,255,62,.12)}
+@media (hover:hover) and (pointer:fine){.sandbox-cart [data-open-checkout]:enabled:hover{background:rgba(216,255,62,.12)}}
 .sandbox-cart-head .cart-mini-total{display:block;color:#d8ff3e;font-weight:700;font-size:15px;margin-left:auto}
 .cart-toggle{display:block;flex:none;min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text);font:700 11px/1.2 Arial,Helvetica,sans-serif;cursor:pointer}
-.cart-toggle:hover,.cart-toggle:focus-visible{border-color:var(--acid);background:rgba(216,255,62,.06)}
+.cart-toggle:focus-visible{background:rgba(216,255,62,.06)}
+@media (hover:hover) and (pointer:fine){.cart-toggle:hover{background:rgba(216,255,62,.06)}}
 .cart-toggle:focus-visible{outline:2px solid #d8ff3e;outline-offset:2px}
 .sandbox-cart[data-collapsed="true"] .cart-body{display:none}
 .sandbox-cart[data-collapsed="false"] .cart-mini-total{visibility:hidden}
@@ -610,7 +612,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 }
 @media(max-width:620px) and (max-height:540px){.sandbox-cart[data-collapsed="false"]{position:relative;top:auto}}
 @media(min-width:621px) and (max-height:540px){.sandbox-cart{position:relative;top:auto}}
-.audio-product:has(.purchase:focus-visible){outline:2px solid #d8ff3e}
+.audio-product:has(.purchase:focus-visible){outline:2px solid #d8ff3e;outline-offset:3px}
 .product-action .unavailable-product,.premium .product-action .unavailable-product{background:rgba(16,20,27,.52);color:var(--muted);border:1px solid var(--line);cursor:default;text-transform:none;font-weight:600;letter-spacing:0;opacity:1}.availability-note{font-size:12px;color:#a7adb8}.audio-product.is-unavailable{cursor:default}
 
 /* Align headings, dividers and product boxes on the same centered grid. */
