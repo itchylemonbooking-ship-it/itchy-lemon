@@ -21,8 +21,6 @@ const previewBase = "https://itchy-lemon-store-preview.itchylemon-booking.worker
 const previewStarts: Record<string,number> = {amsterdam:150.25632653061226,blasted:120.73795918367347,inmyveins:166.6873469387755,wideopen:183.58857142857144};
 const previewDuration = 89.99183673469388;
 const paymentsEnabled = false;
-// Private rehearsal only. Never fall back to Sandbox after Live is configured.
-const privateCheckoutRehearsal = true;
 const auditedAudio = new Set(["amsterdam","blasted","inmyveins","wideopen"]);
 // Release gate: fill only with the approved immutable terms version and URL.
 // Empty version keeps the production checkout and consent component unmounted.
@@ -584,11 +582,11 @@ body {background:#101010;color:#fff}
           <p data-cart-empty>Your cart is empty.</p>
           <ul data-cart-items></ul>
           <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
-          <form method="post" action="https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"} data-private-test-enabled={privateCheckoutRehearsal ? "yes" : "no"}>
+          <form method="post" action="https://checkout.itchylemon.com/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"}>
             <div data-cart-fields></div>
             <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
             {liveConfigured && <div data-live-consent-wrapper hidden><StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} /></div>}
-            <button type="submit" class="sandbox-checkout" disabled>TEST CHECKOUT</button>
+            <button type="submit" class="sandbox-checkout" disabled>CHECKOUT</button>
           </form>
           <p data-cart-status role="status">Checking checkout availability…</p>
         </section>
@@ -689,7 +687,7 @@ const consentWrapper = cartForm?.querySelector<HTMLElement>("[data-live-consent-
 const consentFieldset = consentWrapper?.querySelector<HTMLFieldSetElement>("fieldset");
 const liveConfiguredForOrigin = officialOrigin && cartForm?.dataset.liveConfigured === "yes";
 const liveCheckout = liveConfiguredForOrigin && !!consentFieldset;
-const sandboxCheckout = !liveConfiguredForOrigin && (location.origin === "https://preview-store-music-20261212.itchy-lemon.pages.dev" || (officialOrigin && cartForm?.dataset.privateTestEnabled === "yes"));
+const sandboxCheckout = !officialOrigin && location.origin === "https://preview-store-music-20261212.itchy-lemon.pages.dev";
 const checkoutAllowed = liveCheckout || sandboxCheckout;
 const checkoutBase = liveCheckout ? "https://checkout.itchylemon.com" : "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev";
 const checkoutLabel = sandboxCheckout ? "TEST CHECKOUT" : "CHECKOUT";
