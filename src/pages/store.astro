@@ -2,7 +2,7 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import PrivacyConsent from "../components/PrivacyConsent.astro";
 import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
-import { getApprovedStoreTerms, storeTermsUrl } from "../data/storeTerms";
+import { getApprovedStoreTerms, storeTermsUrl, storeTermsPreviewVersion } from "../data/storeTerms";
 
 import { originalReleases } from "../data/originalReleases";
 type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
@@ -23,7 +23,7 @@ const previewDuration = 89.99183673469388;
 const paymentsEnabled = false;
 const auditedAudio = new Set(["amsterdam","blasted","inmyveins","wideopen"]);
 // Release gate: fill only with the approved immutable terms version and URL.
-// Empty version keeps the production checkout and consent component unmounted.
+// Preview the consent UI without enabling payments or recording consent.
 const approvedTerms = getApprovedStoreTerms();
 const liveTermsVersion = approvedTerms?.version ?? "";
 const liveTermsUrl = storeTermsUrl;
@@ -585,7 +585,7 @@ body {background:#101010;color:#fff}
           <form method="post" action="https://checkout.itchylemon.com/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"}>
             <div data-cart-fields></div>
             <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
-            {liveConfigured && <div data-live-consent-wrapper hidden><StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} /></div>}
+            <div data-live-consent-wrapper hidden>{!liveConfigured && <p class="version">Private preview — payments unavailable.</p>}<StoreCheckoutConsent termsVersion={liveConfigured ? liveTermsVersion : storeTermsPreviewVersion} termsUrl={liveTermsUrl} /></div>
             <button type="submit" class="sandbox-checkout" disabled>CHECKOUT</button>
           </form>
           <p data-cart-status role="status">Checking checkout availability…</p>
@@ -689,12 +689,12 @@ const liveConfiguredForOrigin = officialOrigin && cartForm?.dataset.liveConfigur
 const liveCheckout = liveConfiguredForOrigin && !!consentFieldset;
 const sandboxCheckout = !officialOrigin && location.origin === "https://preview-store-music-20261212.itchy-lemon.pages.dev";
 const checkoutAllowed = liveCheckout || sandboxCheckout;
-const checkoutBase = liveCheckout ? "https://checkout.itchylemon.com" : "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev";
+const checkoutBase = sandboxCheckout ? "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev" : "https://checkout.itchylemon.com";
 const checkoutLabel = sandboxCheckout ? "TEST CHECKOUT" : "CHECKOUT";
 const checkoutStatusMessage = (ready:boolean) => sandboxCheckout ? (ready ? "Test mode — no real payments." : "Test checkout currently unavailable.") : (ready ? "Secure checkout." : "Checkout currently unavailable.");
 if(cartForm && checkoutAllowed)cartForm.action=checkoutBase+"/checkout";
-if(consentWrapper)consentWrapper.hidden=!liveCheckout;
-if(consentFieldset)consentFieldset.disabled=!liveCheckout;
+if(consentWrapper)consentWrapper.hidden=!officialOrigin;
+if(consentFieldset)consentFieldset.disabled=!officialOrigin;
 if(checkoutButton)checkoutButton.textContent=checkoutLabel;
 if(cartStatus)cartStatus.textContent=checkoutStatusMessage(false);
 const cart = new Map<string,{title:string,format:string,cents:number}>();
