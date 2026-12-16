@@ -2,7 +2,7 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import PrivacyConsent from "../components/PrivacyConsent.astro";
 import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
-import { getApprovedStoreTerms, storeTermsUrl, storeTermsPreviewVersion } from "../data/storeTerms";
+import { getApprovedStoreTerms, getPrivateStoreTerms, storeTermsUrl } from "../data/storeTerms";
 
 import { originalReleases } from "../data/originalReleases";
 type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
@@ -25,9 +25,11 @@ const auditedAudio = new Set(["amsterdam","blasted","inmyveins","wideopen"]);
 // Release gate: fill only with the approved immutable terms version and URL.
 // Preview the consent UI without enabling payments or recording consent.
 const approvedTerms = getApprovedStoreTerms();
-const liveTermsVersion = approvedTerms?.version ?? "";
+const privateMode = !approvedTerms;
+const activeTerms = approvedTerms ?? getPrivateStoreTerms();
+const liveTermsVersion = activeTerms.version;
 const liveTermsUrl = storeTermsUrl;
-const liveConfigured = !!approvedTerms?.content && /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
+const liveConfigured = !!activeTerms.content && /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
 const makeProduct = (p: typeof defaults[number]): Product => ({ ...p, available: false, files: [], contents: [], rightsValidated: false, license: "", licenseValidated: false, checkout: "", checkoutValidated: false });
 const tracks = originalReleases.map(release => ({
   ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
@@ -582,10 +584,10 @@ body {background:#101010;color:#fff}
           <p data-cart-empty>Your cart is empty.</p>
           <ul data-cart-items></ul>
           <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
-          <form method="post" action="https://checkout.itchylemon.com/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"}>
+          <form method="post" action="https://checkout.itchylemon.com/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"} data-private-checkout={privateMode ? "yes" : "no"}>
             <div data-cart-fields></div>
             <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
-            <div data-live-consent-wrapper hidden>{!liveConfigured && <p class="version">Private preview — payments unavailable.</p>}<StoreCheckoutConsent termsVersion={liveConfigured ? liveTermsVersion : storeTermsPreviewVersion} termsUrl={liveTermsUrl} /></div>
+            {privateMode && <input type="hidden" name="private_checkout_proof" value="" />}<div data-live-consent-wrapper hidden>{privateMode && <p class="version">Private Live checkout — do not complete payment before commercial clearance.</p>}<StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} /></div>
             <button type="submit" class="sandbox-checkout" disabled>CHECKOUT</button>
           </form>
           <p data-cart-status role="status">Checking checkout availability…</p>
@@ -686,7 +688,8 @@ const officialOrigin = location.origin === "https://itchylemon.com";
 const consentWrapper = cartForm?.querySelector<HTMLElement>("[data-live-consent-wrapper]");
 const consentFieldset = consentWrapper?.querySelector<HTMLFieldSetElement>("fieldset");
 const liveConfiguredForOrigin = officialOrigin && cartForm?.dataset.liveConfigured === "yes";
-const liveCheckout = liveConfiguredForOrigin && !!consentFieldset;
+const privateProof = cartForm?.querySelector<HTMLInputElement>('input[name="private_checkout_proof"]');
+const liveCheckout = liveConfiguredForOrigin && !!consentFieldset && (cartForm?.dataset.privateCheckout !== "yes" || !!privateProof?.value);
 const sandboxCheckout = !officialOrigin && location.origin === "https://preview-store-music-20261212.itchy-lemon.pages.dev";
 const checkoutAllowed = liveCheckout || sandboxCheckout;
 const checkoutBase = sandboxCheckout ? "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev" : "https://checkout.itchylemon.com";
