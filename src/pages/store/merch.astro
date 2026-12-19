@@ -1,0 +1,163 @@
+---
+import SiteHeader from "../../components/SiteHeader.astro";
+import PrivacyConsent from "../../components/PrivacyConsent.astro";
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#07090c" />
+  <meta name="description" content="Official Itchy Lemon merchandise. Apparel and accessories." />
+  <title>MERCH | Itchy Lemon Store</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="canonical" href="https://itchylemon.com/store/merch/" />
+</head>
+<body>
+  <div class="page">
+    <SiteHeader activePage="store" />
+    <main>
+      <nav class="store-nav" aria-label="Store">
+        <a href="/store/">MUSIC</a>
+        <span aria-current="page">MERCH</span>
+      </nav>
+      <h1>MERCH</h1>
+      <p class="lead">Official Itchy Lemon essentials.</p>
+
+      <section class="shop-section" aria-label="Merchandise shop">
+        <div class="shop-entry" id="merch-entry">
+          <div>
+            <h2>Essentials</h2>
+            <p>Premium organic T-shirts, hoodie, snapback and tote bag.</p>
+            <p class="provider-notice">Physical products are produced, sold and shipped by Spreadshirt via Spreadshop. Its shopping and privacy terms apply. Digital music orders remain separate.</p>
+          </div>
+          <button type="button" class="load-shop" id="merch-load">Load merchandise shop</button>
+        </div>
+        <p id="merch-status" role="status" aria-live="polite" hidden></p>
+        <div id="myShop"></div>
+        <noscript><p>JavaScript is required to load the merchandise shop.</p></noscript>
+      </section>
+      <footer>
+        <span>© {new Date().getFullYear()} Itchy Lemon</span>
+        <a href="/privacy-policy/">Privacy Policy</a>
+      </footer>
+    </main>
+  </div>
+  <PrivacyConsent />
+  <!-- External shop code is opt-in here. Do not initialize tracking
+       integrations or share the digital-music cart with the provider. -->
+  <script is:inline>
+    (() => {
+      const button = document.getElementById("merch-load");
+      const entry = document.getElementById("merch-entry");
+      const mount = document.getElementById("myShop");
+      const status = document.getElementById("merch-status");
+      if (!button || !entry || !mount || !status) return;
+      let started = false;
+      button.addEventListener("click", () => {
+        if (started) return;
+        started = true;
+        button.disabled = true;
+        status.hidden = false;
+        status.textContent = "Loading merchandise…";
+        mount.setAttribute("aria-busy", "true");
+        window.spread_shop_config = {
+          shopName: "itchylemon",
+          prefix: "https://itchylemon.myspreadshop.ie",
+          baseId: "myShop",
+          locale: "en_IE",
+          updateMetadata: false,
+          usePushState: false
+        };
+
+        // Observe the actual widget rather than assuming a loaded script
+        // means that the catalog has been rendered.
+        const finish = () => {
+          if (!mount.childElementCount) return false;
+          observer.disconnect();
+          window.clearTimeout(timeout);
+          mount.removeAttribute("aria-busy");
+          entry.hidden = true;
+          status.hidden = true;
+          return true;
+        };
+        const observer = new MutationObserver(finish);
+        observer.observe(mount, { childList: true, subtree: true });
+        const unavailable = () => {
+          observer.disconnect();
+          window.clearTimeout(timeout);
+          mount.removeAttribute("aria-busy");
+          status.hidden = false;
+          status.textContent = "The merchandise shop is unavailable in this preview. Reload the page to try again.";
+          button.textContent = "Reload to retry";
+          button.disabled = false;
+          button.addEventListener("click", () => location.reload(), { once: true });
+        };
+        const timeout = window.setTimeout(() => {
+          if (!finish()) unavailable();
+        }, 20000);
+        const script = document.createElement("script");
+        script.src = "https://itchylemon.myspreadshop.ie/shopfiles/shopclient/shopclient.nocache.js";
+        script.async = true;
+        script.addEventListener("error", unavailable, { once: true });
+        document.head.appendChild(script);
+      });
+    })();
+  </script>
+</body>
+</html>
+
+<style>
+  :global(:root) {
+    --bg: #07090c;
+    --bg-soft: #10141b;
+    --text: #f4f4f0;
+    --muted: #a7adb8;
+    --acid: #d8ff3e;
+    --line: rgba(255,255,255,.12);
+  }
+  :global(*) { box-sizing: border-box; }
+  :global(body) {
+    margin: 0;
+    min-height: 100vh;
+    font-family: Arial, Helvetica, sans-serif;
+    background: radial-gradient(circle at top right, rgba(216,255,62,.12), transparent 34%), linear-gradient(135deg,#07090c 0%,#111827 48%,#050608 100%);
+    color: var(--text);
+  }
+  :global([hidden]) { display:none !important; }
+  .page { min-height: 100vh; padding: 32px; }
+  main { max-width: 1080px; margin: 0 auto; min-width: 0; }
+  .store-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 28px; }
+  .store-nav a, .store-nav span {
+    display: inline-flex; align-items:center; min-height:44px; padding: 0 18px;
+    border: 1px solid var(--line); border-radius: 999px;
+    color: var(--muted); font-size: 13px; letter-spacing: .12em; text-decoration:none;
+  }
+  .store-nav a:hover, .store-nav a:focus-visible { color:var(--acid); border-color:var(--acid); }
+  .store-nav span { border-color:var(--acid); color:var(--acid); }
+  h1 { margin:0; font-size: clamp(48px,8vw,104px); line-height:.9; letter-spacing:-.06em; }
+  .lead { color:var(--muted); font-size:clamp(20px,3vw,32px); margin: 24px 0 0; }
+  .shop-section { margin:40px 0 0; min-width:0; }
+  .shop-entry {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    gap:22px; border:1px solid var(--line); border-radius:24px;
+    background:rgba(16,20,27,.72); padding:clamp(20px,4vw,36px);
+  }
+  h2 { font-size:24px; margin:0 0 12px; }
+  .shop-entry p { margin:0; color:var(--muted); line-height:1.55; }
+  .shop-entry .provider-notice { margin-top:12px; font-size:12px; max-width:580px; }
+  .load-shop { border:1px solid var(--acid); border-radius:999px; padding:12px 20px; min-height:44px; background:var(--acid); color:var(--bg); font:inherit; font-weight:700; cursor:pointer; }
+  .load-shop:hover { background:#e4ff78; }
+  .load-shop:disabled { opacity:.65; cursor:wait; }
+  .load-shop:focus-visible { outline:2px solid white; outline-offset:3px; }
+  #merch-status { color: var(--muted); line-height:1.6; margin:16px 0; }
+  #myShop { min-width:0; max-width:100%; overflow-wrap:anywhere; font-family:Arial,Helvetica,sans-serif; }
+  /* Supported promotional banner selectors only. Keep the provider's
+     support, terms, privacy, returns and seller-identification elements. */
+  #myShop :global(#sprd-signup-banner), #myShop :global(#buttonSpreadshirt) { display:none; }
+  footer { margin:80px auto 0; display:flex; justify-content:space-between; gap:16px; padding-top:28px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+  footer a { color:inherit; }
+  @media(max-width:1024px) { .page { padding:22px; } }
+  @media(max-width:620px) { .load-shop { width:100%; } .shop-section { margin-top:28px; } footer { flex-direction:column; } }
+</style>
