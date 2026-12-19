@@ -55,6 +55,7 @@ import PrivacyConsent from "../../components/PrivacyConsent.astro";
       const status = document.getElementById("merch-status");
       if (!button || !entry || !mount || !status) return;
       let started = false;
+      let settled = false;
       button.addEventListener("click", () => {
         if (started) return;
         started = true;
@@ -74,7 +75,8 @@ import PrivacyConsent from "../../components/PrivacyConsent.astro";
         // Observe the actual widget rather than assuming a loaded script
         // means that the catalog has been rendered.
         const finish = () => {
-          if (!mount.childElementCount) return false;
+          if (settled || !mount.childElementCount) return settled;
+          settled = true;
           observer.disconnect();
           window.clearTimeout(timeout);
           mount.removeAttribute("aria-busy");
@@ -85,6 +87,8 @@ import PrivacyConsent from "../../components/PrivacyConsent.astro";
         const observer = new MutationObserver(finish);
         observer.observe(mount, { childList: true, subtree: true });
         const unavailable = () => {
+          if (settled) return;
+          settled = true;
           observer.disconnect();
           window.clearTimeout(timeout);
           mount.removeAttribute("aria-busy");
@@ -155,7 +159,8 @@ import PrivacyConsent from "../../components/PrivacyConsent.astro";
   #myShop { min-width:0; max-width:100%; overflow-wrap:anywhere; font-family:Arial,Helvetica,sans-serif; }
   /* Supported promotional banner selectors only. Keep the provider's
      support, terms, privacy, returns and seller-identification elements. */
-  #myShop :global(#sprd-signup-banner), #myShop :global(#buttonSpreadshirt) { display:none; }
+  #myShop :global(#sprd-signup-banner), #myShop :global(#buttonSpreadshirt),
+  #myShop :global(.sprd-info-footer__open-shop.sprd-classic-template__footer__open-shop-banner) { display:none !important; }
   footer { margin:80px auto 0; display:flex; justify-content:space-between; gap:16px; padding-top:28px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
   footer a { color:inherit; }
   @media(max-width:1024px) { .page { padding:22px; } }
