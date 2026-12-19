@@ -10,7 +10,7 @@ function reviewAsset(name) {
   const chunks = Array.from({length:count}, (_,i)=>process.env['IL_MERCH_'+name+'_'+String(i).padStart(2,'0')]);
   if (chunks.some(x=>!x)) throw new Error('Incomplete private merchandise preview image: '+name);
   const value = chunks.join('');
-  if (!/^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)) throw new Error('Invalid private merchandise preview image: '+name);
+  if (!(new RegExp('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')).test(value)) throw new Error('Invalid private merchandise preview image: '+name);
   return value;
 }
 const reviewStyle = showReview ? '--assortment:url("'+reviewAsset('ASSORTMENT')+'");--tote:url("'+reviewAsset('TOTE')+'");' : '';
