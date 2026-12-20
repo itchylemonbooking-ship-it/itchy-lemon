@@ -1,9 +1,9 @@
 ---
 import SiteHeader from "../../components/SiteHeader.astro";
 import PrivacyConsent from "../../components/PrivacyConsent.astro";
-const showReview = process.env.CF_PAGES_BRANCH === "preview/merch-integration-20261219";
+const showReview = ["main", "preview/merch-integration-20261219"].includes(process.env.CF_PAGES_BRANCH);
 // Official draft product images, downloaded from the authenticated partner UI,
-// are embedded only into the protected Preview build. No client-side provider requests.
+// are embedded only into the password-protected STORE builds. No client-side provider requests.
 function reviewVariants() {
   const count = Number(process.env.IL_MERCH_VARS_COUNT);
   if (!Number.isInteger(count) || count < 1 || count > 110) throw new Error('Missing private merchandise variant images');
