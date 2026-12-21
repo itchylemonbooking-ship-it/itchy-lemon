@@ -1,4 +1,4 @@
-// Temporary server-side access control for the STORE only.
+// Server-side access control for the STORE; public MUSIC release is opt-in.
 // No credentials in source; missing/invalid secret fails closed.
 const enc = new TextEncoder();
 const privateHeaders = {
@@ -31,6 +31,19 @@ export async function onRequest(ctx) {
   let path;
   try {path=decodeURIComponent(new URL(ctx.request.url).pathname).toLowerCase();}catch{return denied(503)}
   if(!(path==="/store"||path==="/store.html"||path.startsWith("/store/")))return ctx.next();
+  // Explicit, reversible MUSIC-only release. Preview hosts and MERCH stay protected.
+  // Leave unset until the public checkout and immutable public terms are ready.
+  const url = new URL(ctx.request.url);
+  const publicMusicPaths = new Set(["/store", "/store/", "/store.html", "/store/index.html", "/store/terms", "/store/terms/", "/store/terms.html", "/store/terms/index.html"]);
+  if(ctx.env.STORE_PUBLIC_RELEASE==="true" && url.origin==="https://itchylemon.com" && publicMusicPaths.has(url.pathname)){
+    const response=await ctx.next();
+    const headers=new Headers(response.headers);
+    headers.set("Cache-Control","no-store, max-age=0");
+    headers.set("X-Content-Type-Options","nosniff");
+    headers.set("Referrer-Policy","strict-origin");
+    headers.set("X-Frame-Options","DENY");
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+  }
   const password=ctx.env.STORE_PRIVATE_PASSWORD;
   if(typeof password!=="string"||password.length<16||password.length>128||/[\r\n]/.test(password))return denied(503);
   const authorization=ctx.request.headers.get("Authorization")||"";
