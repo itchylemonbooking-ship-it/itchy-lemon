@@ -1,7 +1,8 @@
 ---
 import SiteHeader from "../../components/SiteHeader.astro";
 import PrivacyConsent from "../../components/PrivacyConsent.astro";
-const showReview = ["main", "preview/merch-integration-20261219"].includes(process.env.CF_PAGES_BRANCH);
+import { expansionPreview } from "../../data/storeExpansion";
+const showReview = ["main", "preview/merch-integration-20261219"].includes(process.env.CF_PAGES_BRANCH) || expansionPreview;
 // Official draft product images, downloaded from the authenticated partner UI,
 // are embedded only into the password-protected STORE builds. No client-side provider requests.
 function reviewVariants() {
@@ -41,6 +42,7 @@ const reviewMarkup = "<style>.merch-preview .demo{margin:0 0 24px;padding:12px 1
     <main>
       <nav class="store-nav" aria-label="Store">
         <a href="/store/">MUSIC</a>
+        {expansionPreview && <Fragment><a href="/store/collections/">COLLECTIONS</a><a href="/store/producer-tools/">PRODUCER TOOLS</a></Fragment>}
         <span aria-current="page">MERCH</span>
       </nav>
       {showReview ? <section class="merch-preview" aria-label="Merchandise shop preview"><Fragment set:html={reviewMarkup} /></section> : <Fragment>
@@ -155,7 +157,7 @@ const reviewMarkup = "<style>.merch-preview .demo{margin:0 0 24px;padding:12px 1
   :global([hidden]) { display:none !important; }
   .page { min-height: 100vh; padding: 32px; }
   main { max-width: 1080px; margin: 0 auto; min-width: 0; }
-  .store-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 28px; }
+  .store-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 28px; flex-wrap: wrap; }
   .store-nav a, .store-nav span {
     display: inline-flex; align-items:center; min-height:44px; padding: 0 18px;
     border: 1px solid var(--line); border-radius: 999px;
