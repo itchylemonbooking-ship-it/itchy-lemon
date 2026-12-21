@@ -1,6 +1,7 @@
 ---
 import SiteHeader from "../components/SiteHeader.astro";
 import PrivacyConsent from "../components/PrivacyConsent.astro";
+import { expansionPreview } from "../data/storeExpansion";
 import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
 import { getApprovedStoreTerms, getPrivateStoreTerms, storeTermsUrl } from "../data/storeTerms";
 
@@ -650,7 +651,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 .product-action .producer-availability:focus-visible{outline:2px solid #d8ff3e;outline-offset:3px}
 .producer-notice .checkout-review-head {margin-bottom:0}
 .producer-notice .checkout-review-head h2 {font-size:16px;font-weight:400;letter-spacing:0;line-height:1.4}
-.store-section-nav { display:flex; align-items:center; gap:8px; margin-bottom:28px; }
+.store-section-nav { display:flex; align-items:center; gap:8px; margin-bottom:28px; flex-wrap:wrap; }
 .store-section-nav a, .store-section-nav span { display:inline-flex; align-items:center; min-height:44px; padding:0 18px; border:1px solid rgba(255,255,255,.12); border-radius:999px; color:var(--muted); font-size:13px; letter-spacing:.12em; text-decoration:none; }
 .store-section-nav a:hover, .store-section-nav a:focus-visible, .store-section-nav span { color:#d8ff3e; border-color:#d8ff3e; }
 </style>
@@ -663,6 +664,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
       <main>
         <nav class="store-section-nav" aria-label="Store">
           <span aria-current="page">MUSIC</span>
+          {expansionPreview && <Fragment><a href="/store/collections/">COLLECTIONS</a><a href="/store/producer-tools/">PRODUCER TOOLS</a></Fragment>}
           <a href="/store/merch/">MERCH</a>
         </nav>
         <p class="eyebrow">ITCHY LEMON · MUSIC</p>
@@ -697,7 +699,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
         </section>
         <section class="store-list" aria-label="Itchy Lemon tracks for sale">
           {tracks.map((track) => (
-            <article class="track-card">
+            <article class="track-card" id={expansionPreview ? `track-${track.slug}` : undefined}>
               <div class="track-cover">
                 <img src={waveforms[track.slug] ? previewBase + track.slug + "/cover" : track.cover} alt={`${track.title} artwork`} />
               </div>
