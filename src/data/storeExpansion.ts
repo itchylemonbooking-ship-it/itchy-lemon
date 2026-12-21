@@ -1,0 +1,45 @@
+// Private STORE architecture preview. This module never enables a purchase.
+// Existing live MUSIC SKUs, terms, pricing, checkout and delivery remain independent.
+// A future launch requires explicit approval and server-side product/rights/terms/delivery validation.
+export const expansionPreview = process.env.CF_PAGES_BRANCH === "preview/store-expansion-20261221";
+export type DigitalPackDraft = {
+  id: string;
+  kind: "collection" | "sample-pack" | "free-pack";
+  title: string;
+  description: string;
+  artwork: string | null;
+  demoAudio: string | null;
+  contents: string[];
+  formats: string[];
+  bpm: string | null;
+  keys: string | null;
+  licence: string | null;
+  priceCents: number | null;
+  proposedPriceCents: number | null;
+  checkoutSku: string | null;
+  rightsValidated: boolean;
+  deliveryValidated: boolean;
+  checkoutValidated: boolean;
+};
+export const collectionTracks = ["amsterdam", "blasted", "wideopen", "inmyveins"] as const;
+export const collection2026: DigitalPackDraft = {
+  id: "collection-2026", kind: "collection", title: "2026 Collection",
+  description: "Four original releases. One collection.",
+  artwork: null, demoAudio: null,
+  contents: ["Amsterdam", "Blasted", "Wide Open", "In My Veins"],
+  formats: ["WAV", "MP3 320 kbps"], bpm: null, keys: null, licence: null,
+  priceCents: null, proposedPriceCents: 599, checkoutSku: null,
+  rightsValidated: false, deliveryValidated: false, checkoutValidated: false,
+};
+// Real packs are added here only after files, cover, demo, inventory and licence exist.
+// No fabricated samples, titles, previews, claims, prices or checkout links.
+export const samplePackDrafts: DigitalPackDraft[] = [];
+export const samplePackTemplate: DigitalPackDraft = {
+  id: "sample-pack-template", kind: "sample-pack", title: "Sample Pack",
+  description: "Product layout awaiting the first approved sample pack.",
+  artwork: null, demoAudio: null, contents: [], formats: [], bpm: null, keys: null,
+  licence: null, priceCents: null, proposedPriceCents: null, checkoutSku: null,
+  rightsValidated: false, deliveryValidated: false, checkoutValidated: false,
+};
+// Prepared for a future consent-based acquisition offer; no subscription or download enabled.
+export const freePackDrafts: DigitalPackDraft[] = [];
