@@ -1,7 +1,7 @@
-// Private STORE architecture preview. This module never enables a purchase.
+// Private STORE architecture in protected production and preview. This module never enables a purchase.
 // Existing live MUSIC SKUs, terms, pricing, checkout and delivery remain independent.
 // A future launch requires explicit approval and server-side product/rights/terms/delivery validation.
-export const expansionPreview = process.env.CF_PAGES_BRANCH === "preview/store-expansion-20261221";
+export const expansionPreview = ["main", "preview/store-expansion-20261221"].includes(process.env.CF_PAGES_BRANCH ?? "");
 export type DigitalPackDraft = {
   id: string;
   kind: "collection" | "sample-pack" | "free-pack";
