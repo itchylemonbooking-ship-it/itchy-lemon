@@ -1,0 +1,167 @@
+---
+import SiteHeader from "../../components/SiteHeader.astro";
+import PrivacyConsent from "../../components/PrivacyConsent.astro";
+import { originalReleases } from "../../data/originalReleases";
+import { expansionPreview, collection2026, collectionTracks, samplePackDrafts, samplePackTemplate, freePackDrafts } from "../../data/storeExpansion";
+export function getStaticPaths() {
+  return expansionPreview ? [{params:{section:"collections"}},{params:{section:"producer-tools"}}] : [];
+}
+const isCollection = Astro.params.section === "collections";
+const heading = isCollection ? "Collections" : "Producer Tools";
+const collectionReleases = collectionTracks.map(slug => originalReleases.find(release => release.slug === slug)).filter(Boolean);
+const packs = samplePackDrafts.length ? samplePackDrafts : [samplePackTemplate];
+const price = (cents: number) => "€" + (cents / 100).toFixed(2);
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="robots" content="noindex, nofollow"/>
+  <meta name="theme-color" content="#07090c"/>
+  <meta name="description" content={heading + " · ITCHY LEMON STORE private review"}/>
+  <title>{heading.toUpperCase()} | Itchy Lemon Store</title>
+  <link rel="icon" type="image/png" href="/favicon.png"/>
+</head>
+<body>
+  <div class="page">
+    <SiteHeader activePage="store"/>
+    <main>
+      <nav class="store-nav" aria-label="Store">
+        <a href="/store/">MUSIC</a>
+        {isCollection ? <span aria-current="page">COLLECTIONS</span> : <a href="/store/collections/">COLLECTIONS</a>}
+        {isCollection ? <a href="/store/producer-tools/">PRODUCER TOOLS</a> : <span aria-current="page">PRODUCER TOOLS</span>}
+        <a href="/store/merch/">MERCH</a>
+      </nav>
+      <p class="eyebrow">ITCHY LEMON · {heading.toUpperCase()}</p>
+      <h1>{heading}</h1>
+      <p class="lead">{isCollection ? "Original music, collected." : "Tools for electronic music production."}</p>
+      {isCollection ? (
+        <section class="section" aria-label="Collections">
+          <article class="feature">
+            <div class="cover-grid" aria-label="Four original release artworks">
+              {collectionReleases.map(release => release && <img src={release.cover} alt={release.title + " artwork"} width="250" height="250" loading="lazy"/>)}
+            </div>
+            <div class="copy">
+              <p class="eyebrow small">Digital collection</p>
+              <h2>{collection2026.title}</h2>
+              <p class="description">{collection2026.description}</p>
+              <ol class="track-list">
+                {collectionReleases.map(release => release && <li><a href={"/store/#track-" + release.slug}>{release.title}</a><span>Original Mix</span></li>)}
+              </ol>
+              <p class="spec">{collection2026.formats.join(" + ")}</p>
+              <div class="actions">
+                {collection2026.proposedPriceCents !== null && <div><strong class="price">{price(collection2026.proposedPriceCents)}</strong><small>Proposed price</small></div>}
+                <button type="button" disabled>Currently unavailable</button>
+              </div>
+            </div>
+          </article>
+        </section>
+      ) : (
+        <Fragment>
+          <section class="section" aria-labelledby="stems-heading">
+            <div class="section-head"><h2 id="stems-heading">Stems &amp; Producer Packs</h2><a class="quiet-link" href="/store/">Browse music</a></div>
+            <div class="release-grid">
+              {originalReleases.map(release => (
+                <a class="release" href={"/store/#track-" + release.slug}>
+                  <img src={release.cover} alt={release.title + " artwork"} width="80" height="80" loading="lazy"/>
+                  <div><strong>{release.title}</strong><span>Individual stems · Full Stems Pack · Producer Pack</span></div>
+                  <span class="arrow" aria-hidden="true">→</span>
+                </a>
+              ))}
+            </div>
+          </section>
+          <section class="section" aria-labelledby="sample-heading">
+            <div class="section-head"><h2 id="sample-heading">Sample Packs</h2></div>
+            {packs.map(pack => (
+              <article class="feature pack">
+                {pack.artwork ? <img class="pack-art" src={pack.artwork} alt={pack.title + " artwork"} width="400" height="400"/> : <div class="pack-art art-placeholder" aria-label="Artwork pending"><span>ITCHY LEMON</span><strong>SAMPLE PACK</strong></div>}
+                <div class="copy">
+                  <p class="eyebrow small">{pack.id === "sample-pack-template" ? "Product template · Private review" : "Digital production tools"}</p>
+                  <h2>{pack.title}</h2>
+                  <p class="description">{pack.description}</p>
+                  {pack.demoAudio ? <audio controls preload="none" src={pack.demoAudio} aria-label={"Sample pack audio demo: " + pack.title}></audio> : <p class="demo-state">Audio demo pending</p>}
+                  <dl class="spec-grid">
+                    <div><dt>Contents</dt><dd>{pack.contents.length ? pack.contents.join(" · ") : "Pending"}</dd></div>
+                    <div><dt>Audio format</dt><dd>{pack.formats.length ? pack.formats.join(" · ") : "Pending"}</dd></div>
+                    <div><dt>BPM / Key</dt><dd>{[pack.bpm,pack.keys].filter(Boolean).join(" · ") || "Pending"}</dd></div>
+                    <div><dt>Licence</dt><dd>{pack.licence || "Pending approval"}</dd></div>
+                  </dl>
+                  <div class="actions">
+                    <div>{pack.priceCents !== null ? <strong class="price">{price(pack.priceCents)}</strong> : <span class="spec">Price pending</span>}</div>
+                    <button type="button" disabled>Currently unavailable</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </section>
+          <section class="section" aria-labelledby="free-heading">
+            <div class="section-head"><h2 id="free-heading">Free Downloads</h2></div>
+            {freePackDrafts.length ? freePackDrafts.map(pack => <div class="free-card"><strong>{pack.title}</strong><span>Unavailable</span></div>) : <div class="free-card"><div><strong>Free Sample Pack</strong><p>Content, licence and download delivery pending. Subscription is not enabled.</p></div><button type="button" disabled>Currently unavailable</button></div>}
+          </section>
+        </Fragment>
+      )}
+      <footer><span>© {new Date().getFullYear()} Itchy Lemon</span><a href="/privacy-policy/">Privacy Policy</a></footer>
+    </main>
+  </div>
+  <PrivacyConsent/>
+</body>
+</html>
+<style is:global>
+  :root{--bg:#07090c;--text:#f4f4f0;--muted:#a7adb8;--acid:#d8ff3e;--line:rgba(255,255,255,.12)}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:radial-gradient(circle at top right,rgba(216,255,62,.12),transparent 34%),linear-gradient(135deg,#07090c 0%,#111827 48%,#050608 100%);color:var(--text);min-height:100vh}
+  a{color:inherit;text-decoration:none}
+  .page{min-height:100vh;padding:32px}
+  main{max-width:1080px;margin:0 auto}
+  .store-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:28px}
+  .store-nav a,.store-nav span{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:13px;letter-spacing:.12em;text-decoration:none}
+  .store-nav a:hover,.store-nav a:focus-visible,.store-nav span{color:var(--acid);border-color:var(--acid)}
+  .eyebrow{color:var(--acid);letter-spacing:.24em;text-transform:uppercase;font-size:13px;margin:0 0 18px}
+  h1{margin:0;font-size:clamp(42px,8vw,104px);line-height:.9;letter-spacing:-.06em;text-transform:uppercase;overflow-wrap:anywhere}
+  .lead{margin:32px 0 0;color:var(--muted);font-size:clamp(22px,3vw,34px);line-height:1.16}
+  .section{margin-top:48px}
+  .feature{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);align-items:start;gap:26px;padding:22px;border:1px solid var(--line);border-radius:28px;background:rgba(16,20,27,.72);box-shadow:0 24px 80px rgba(0,0,0,.24)}
+  .cover-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;aspect-ratio:1;overflow:hidden;border-radius:20px;background:#10141b}
+  .cover-grid img{display:block;width:100%;height:100%;aspect-ratio:1;object-fit:cover}
+  .copy{min-width:0}
+  .small{font-size:12px;margin:0 0 12px;letter-spacing:.18em}
+  h2{margin:0;font-size:clamp(24px,3.8vw,40px);line-height:1;letter-spacing:-.04em}
+  .description{color:var(--muted);margin:14px 0 20px;line-height:1.55}
+  .track-list{list-style-position:inside;margin:0;padding:0;border-top:1px solid var(--line)}
+  .track-list li{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .track-list span{float:right;color:var(--muted);font-size:13px}
+  .track-list a:hover,.quiet-link:hover{color:var(--acid)}
+  .spec{color:var(--muted);font-size:14px}
+  .actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+  .price{display:block;color:var(--acid);font-size:27px;font-weight:700}
+  .actions small{color:var(--muted);font-size:12px}
+  button{font:inherit}
+  button:disabled{display:inline-flex;justify-content:center;align-items:center;border:1px solid var(--line);background:#10141b;color:var(--muted);min-height:44px;padding:0 16px;border-radius:10px;font-size:13px;cursor:not-allowed}
+  .section-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+  .section-head h2{font-size:clamp(24px,3vw,32px)}
+  .quiet-link{font-size:13px;color:var(--acid)}
+  .release-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .release{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:14px;border:1px solid var(--line);border-radius:16px;padding:12px;background:rgba(16,20,27,.72)}
+  .release:hover,.release:focus-visible{border-color:var(--acid)}
+  .release img{display:block;width:64px;height:64px;border-radius:10px;object-fit:cover}
+  .release strong{display:block;font-size:16px;margin:0 0 5px}
+  .release div span{display:block;font-size:12px;color:var(--muted);line-height:1.45}
+  .arrow{color:var(--acid)}
+  .pack{margin-bottom:16px}
+  .pack-art{width:100%;aspect-ratio:1;object-fit:cover;border-radius:20px;border:1px solid var(--line)}
+  .art-placeholder{display:flex;flex-direction:column;justify-content:space-between;padding:24px;background:radial-gradient(ellipse at 30% 25%,#293121,#10141b 70%);color:var(--acid)}
+  .art-placeholder span{font-size:13px;letter-spacing:.14em}
+  .art-placeholder strong{font-size:clamp(24px,4vw,36px);letter-spacing:-.04em;line-height:1.05}
+  audio{width:100%;display:block;color-scheme:dark}
+  .demo-state{border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--muted);font-size:14px}
+  .spec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+  .spec-grid div{border-top:1px solid var(--line);padding-top:10px}
+  dt{font-size:12px;color:var(--muted);margin-bottom:6px}
+  dd{margin:0;font-size:14px;line-height:1.5}
+  .free-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:20px;border:1px solid var(--line);border-radius:16px;background:rgba(16,20,27,.72)}
+  .free-card p{color:var(--muted);margin:7px 0 0;font-size:14px}
+  footer{margin:80px auto 0;padding-top:28px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:20px}
+  @media(max-width:860px){.page{padding:22px}.feature{grid-template-columns:1fr;gap:18px}.cover-grid,.pack-art{max-width:400px}.release-grid{grid-template-columns:1fr}}
+  @media(max-width:450px){.page{padding:16px}.store-nav{gap:6px}.store-nav a,.store-nav span{font-size:11px;min-height:40px;padding:0 12px}.feature{padding:15px;border-radius:20px}.track-list span{float:none;display:block;margin-left:20px;margin-top:4px}.spec-grid{grid-template-columns:1fr}.actions button:disabled{width:100%}footer{flex-direction:column}}
+</style>
