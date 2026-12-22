@@ -1,7 +1,7 @@
 // Private STORE architecture in protected production and preview. This module never enables a purchase.
-// Existing live MUSIC SKUs, terms, pricing, checkout and delivery remain independent.
+// Paid legacy MUSIC SKUs retain their original price and delivery rights.
 // A future launch requires explicit approval and server-side product/rights/terms/delivery validation.
-export const expansionPreview = ["main", "preview/store-expansion-20261221", "preview/store-polish-20261221", "preview/store-cart-alignment-20261221"].includes(process.env.CF_PAGES_BRANCH ?? "");
+export const expansionPreview = ["main", "preview/store-expansion-20261221", "preview/store-polish-20261221", "preview/store-cart-alignment-20261221", "preview/store-bundles-20261222"].includes(process.env.CF_PAGES_BRANCH ?? "");
 export type DigitalPackDraft = {
   id: string;
   kind: "collection" | "sample-pack" | "free-pack";
@@ -28,7 +28,7 @@ export const collection2026: DigitalPackDraft = {
   artwork: null, demoAudio: null,
   contents: ["Amsterdam", "Blasted", "Wide Open", "In My Veins"],
   formats: ["WAV", "MP3 320 kbps"], bpm: null, keys: null, licence: null,
-  priceCents: null, proposedPriceCents: 599, checkoutSku: null,
+  priceCents: 599, proposedPriceCents: null, checkoutSku: "collection:2026",
   rightsValidated: false, deliveryValidated: false, checkoutValidated: false,
 };
 // Real packs are added here only after files, cover, demo, inventory and licence exist.
