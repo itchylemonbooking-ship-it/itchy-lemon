@@ -8,7 +8,7 @@ export const storeTermsPublicV1 = "### Condições de venda e licença — PT\n\
 export const storeTermsPublic = storeTermsPublicV1
   .replace("MP3 320 kbps: 1,49 EUR por faixa; WAV: 2,99 EUR por faixa.","Single: 1,99 EUR por faixa, incluindo WAV lossless e MP3 320 kbps. 2026 Collection: 5,99 EUR, incluindo as quatro faixas em ambos os formatos (oito ficheiros).")
   .replace("MP3 320 kbps: EUR 1.49 per track; WAV: EUR 2.99 per track.","Single: EUR 1.99 per track, including WAV lossless and MP3 320 kbps. 2026 Collection: EUR 5.99, including all four tracks in both formats (eight files).")
-  .replace("formato escolhido","formatos incluídos");
+  .replace("com o formato escolhido","com os formatos incluídos");
 export interface ApprovedStoreTerms { version: string; content: string; }
 export function getApprovedStoreTerms(): ApprovedStoreTerms | null {
   // The identical approved public content is archived in D1 before opening checkout.
