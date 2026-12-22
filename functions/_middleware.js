@@ -57,7 +57,7 @@ export async function onRequest(ctx) {
   // Preserve only the HTTPS origin for authorized cross-origin checkout form POSTs.
   headers.set("Referrer-Policy","strict-origin");
   const result=new Response(response.body,{status:response.status,statusText:response.statusText,headers});
-  if(new URL(ctx.request.url).origin==="https://itchylemon.com" && (path==="/store"||path==="/store/"||path==="/store.html") && result.status===200 && result.headers.get("Content-Type")?.includes("text/html")){
+  if(new URL(ctx.request.url).origin==="https://itchylemon.com" && new Set(["/store","/store/","/store.html","/store/index.html","/store/collections","/store/collections/","/store/collections.html","/store/collections/index.html","/store/producer-tools","/store/producer-tools/","/store/producer-tools.html","/store/producer-tools/index.html"]).has(path) && result.status===200 && result.headers.get("Content-Type")?.includes("text/html")){
     const proof=await privateCheckoutProof(ctx.env.STORE_PRIVATE_CHECKOUT_SECRET);
     if(proof)return new HTMLRewriter().on('input[name="private_checkout_proof"]',{element(el){el.setAttribute("value",proof)}}).transform(result);
   }

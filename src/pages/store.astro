@@ -2,16 +2,15 @@
 import SiteHeader from "../components/SiteHeader.astro";
 import PrivacyConsent from "../components/PrivacyConsent.astro";
 import { expansionPreview } from "../data/storeExpansion";
-import StoreCheckoutConsent from "../components/StoreCheckoutConsent.astro";
-import { getApprovedStoreTerms, getPrivateStoreTerms, storeTermsUrl } from "../data/storeTerms";
+import StoreDigitalCart from "../components/StoreDigitalCart.astro";
+import { digitalCatalog, type DigitalSku } from "../data/storeCatalog";
 
 import { originalReleases } from "../data/originalReleases";
 type Product = { id: string; format: string; cents: number; available: boolean; files: string[]; contents: string[]; rightsValidated: boolean; license: string; licenseValidated: boolean; checkout: string; checkoutValidated: boolean };
 type Stem = Product & { name: string };
 type TrackCommerce = { preview: string; products: Product[]; stems: Stem[] };
 const defaults = [
-  { id: "mp3", format: "MP3 320 kbps", cents: 149 },
-  { id: "wav", format: "WAV Lossless", cents: 299 },
+  { id: "dual", format: "WAV Lossless + MP3 320 kbps", cents: digitalCatalog["amsterdam:dual"].cents },
   { id: "stem", format: "Individual Stem", cents: 399 },
   { id: "stems", format: "Full Stems Pack", cents: 1499 },
   { id: "producer", format: "Producer Pack", cents: 2499 },
@@ -23,14 +22,6 @@ const previewStarts: Record<string,number> = {amsterdam:150.25632653061226,blast
 const previewDuration = 89.99183673469388;
 const paymentsEnabled = false;
 const auditedAudio = new Set(["amsterdam","blasted","inmyveins","wideopen"]);
-// Release gate: fill only with the approved immutable terms version and URL.
-// Preview the consent UI without enabling payments or recording consent.
-const approvedTerms = getApprovedStoreTerms();
-const privateMode = !approvedTerms;
-const activeTerms = approvedTerms ?? getPrivateStoreTerms();
-const liveTermsVersion = activeTerms.version;
-const liveTermsUrl = storeTermsUrl;
-const liveConfigured = !!activeTerms.content && /^[A-Za-z0-9._-]{1,64}$/.test(liveTermsVersion);
 const makeProduct = (p: typeof defaults[number]): Product => ({ ...p, available: false, files: [], contents: [], rightsValidated: false, license: "", licenseValidated: false, checkout: "", checkoutValidated: false });
 const tracks = originalReleases.map(release => ({
   ...release, label: "Original release", meta: "Digital download · WAV + MP3 320",
@@ -655,6 +646,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 .store-section-nav a, .store-section-nav span { display:inline-flex; align-items:center; min-height:44px; padding:0 18px; border:1px solid rgba(255,255,255,.12); border-radius:999px; color:var(--muted); font-size:13px; letter-spacing:.12em; text-decoration:none; }
 .store-section-nav a:hover, .store-section-nav a:focus-visible, .store-section-nav span { color:#d8ff3e; border-color:#d8ff3e; }
 </style>
+<style>.audio-products .audio-product{grid-column:1/-1}</style>
   </head>
 
   <body>
@@ -675,28 +667,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
           Original music. <span class="accent">Direct from the artist.</span>
         </p>
 
-        <section class="sandbox-cart" aria-label="Shopping cart" data-collapsed="true">
-          <div class="sandbox-cart-head"><h2>YOUR CART</h2><span data-cart-count>0 items</span><strong class="cart-mini-total" data-cart-mini-total>€0.00</strong><button class="cart-toggle" type="button" aria-controls="store-cart-body" aria-expanded="false">VIEW CART</button></div>
-          <div class="cart-body" id="store-cart-body">
-          <p data-cart-empty>Your cart is empty.</p>
-          <ul data-cart-items></ul>
-          <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
-          <form method="post" action="https://checkout.itchylemon.com/checkout" id="sandbox-cart-form" data-live-configured={liveConfigured ? "yes" : "no"} data-private-checkout={privateMode ? "yes" : "no"}>
-            <div data-cart-fields></div>
-            <input type="hidden" name="attempt_id" id="sandbox-attempt-id" />
-            {privateMode && <input type="hidden" name="private_checkout_proof" value="" />}
-            <button type="button" class="sandbox-checkout" data-open-checkout disabled>CHECKOUT</button>
-            <dialog class="checkout-review" aria-labelledby="checkout-review-title" data-checkout-review>
-              <div class="checkout-review-head"><h2 id="checkout-review-title">FINALISE ORDER</h2><button type="button" class="checkout-review-close" data-close-checkout aria-label="Close checkout">×</button></div>
-              <div class="checkout-review-total"><span data-review-count>0 items</span><strong data-review-total>€0.00</strong></div>
-              <div data-live-consent-wrapper hidden><StoreCheckoutConsent termsVersion={liveTermsVersion} termsUrl={liveTermsUrl} />{privateMode && <p class="cart-private-note">Private checkout · Do not pay before commercial clearance.</p>}</div>
-              <button type="submit" class="sandbox-checkout" data-confirm-checkout disabled>CONTINUE TO PAYMENT</button>
-              <button type="button" class="checkout-review-back" data-back-checkout>Back to cart</button>
-            </dialog>
-          </form>
-          <p data-cart-status role="status">Checking checkout availability…</p>
-          </div>
-        </section>
+        <StoreDigitalCart />
         <section class="store-list" aria-label="Itchy Lemon tracks for sale">
           {tracks.map((track) => (
             <article class="track-card" id={expansionPreview ? `track-${track.slug}` : undefined}>
@@ -711,16 +682,16 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
 
                 {waveforms[track.slug] && (<div class="store-player"><div class="wave-player" data-duration={waveforms[track.slug].duration} data-start={previewStarts[track.slug]} data-length={previewDuration}><audio controls preload="none" src={track.preview} aria-label={"Listen to " + track.title}></audio><div class="wave-controls" hidden><button class="wave-play" type="button" aria-label="Play"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path class="play-symbol" fill="currentColor" d="M5 3l8 5-8 5z"/><path class="pause-symbol" fill="currentColor" d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button><div class="wave-body"><div class="wave-seek" style={`--clip-left:${100*previewStarts[track.slug]/waveforms[track.slug].duration}%;--clip-width:${100*previewDuration/waveforms[track.slug].duration}%`}><svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">{waveforms[track.slug].peaks.map((v,i)=><rect x={i*5+1} y={60-Math.max(1,v/Math.max(...waveforms[track.slug].peaks)*55)} width="3" height={Math.max(2,v/Math.max(...waveforms[track.slug].peaks)*110)} rx="1.5" fill="#444"/>)}</svg><div class="wave-progress"></div><input type="range" min="0" max={previewDuration} step="0.1" value="0" aria-label={"Seek within preview of " + track.title}/></div><div class="wave-time"><span>0:00 / 1:30</span><div class="wave-volume"><button type="button" class="wave-mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="sound-off" d="m15 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input class="wave-level" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"/></div></div></div></div></div></div>)}
                 <div class="audio-products"><h3 class="dj-heading">FOR DJS</h3>
-                  {track.products.filter(p => p.id === "mp3" || p.id === "wav").map(p => (
-                    <div class:list={["audio-product", p.id === "wav" && "lossless", !auditedAudio.has(track.slug) && !canBuy(p) && "is-unavailable"]}>
-                      <strong>{canBuy(p) ? `BUY ${p.id.toUpperCase()}` : auditedAudio.has(track.slug) ? "ADD TO CART" : p.id.toUpperCase()}</strong><span class="audio-format">{auditedAudio.has(track.slug) && !canBuy(p) ? (p.id === "mp3" ? "MP3 · 320 kbps" : "WAV · Lossless") : (p.id === "mp3" ? "320 kbps" : "Lossless")}</span><span class="product-price">{price(p)}</span>
-                      {canBuy(p) ? <a class="purchase" href={p.checkout}>BUY {p.id.toUpperCase()}</a> : auditedAudio.has(track.slug) ? <button class="purchase" type="button" data-cart-sku={`${track.slug}:${p.id}`} data-cart-title={track.title} data-cart-format={p.id.toUpperCase()} data-cart-cents={p.cents}>ADD TO CART</button> : <span class="availability-note">Currently unavailable</span>}
+                  {track.products.filter(p => p.id === "dual").map(p => (
+                    <div class:list={["audio-product", !auditedAudio.has(track.slug) && "is-unavailable"]}>
+                      <strong>{auditedAudio.has(track.slug) ? "ADD TO CART" : "WAV + MP3"}</strong><span class="audio-format">WAV Lossless + MP3 320 kbps</span><span class="product-price">{price(p)}</span>
+                      {auditedAudio.has(track.slug) ? <button class="purchase" type="button" data-cart-sku={`${track.slug}:dual`} data-cart-title={track.title} data-cart-format="WAV + MP3" data-cart-cents={digitalCatalog[`${track.slug}:dual` as DigitalSku]?.cents}>ADD TO CART</button> : <span class="availability-note">Currently unavailable</span>}
                     </div>
                   ))}
                 </div>
                 <section class="producer-products" aria-label="For producers">
                   <h3>FOR PRODUCERS</h3>
-                  {track.products.filter(p => !["mp3","wav"].includes(p.id)).map(p => (
+                  {track.products.filter(p => p.id !== "dual").map(p => (
                     <div class:list={["producer-product", p.id === "producer" && "premium"]}>
                       <div class="product-icon" aria-hidden="true">
                         {p.id === "stem" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12h2l2-7 4 14 3-10 3 6 2-3h2"/></svg> : p.id === "stems" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 3v18M12 3v18M20 3v18M1 8h6M9 15h6M17 10h6"/></svg>}
@@ -800,142 +771,6 @@ a.addEventListener("loadedmetadata",()=>{if(pending!==null){a.currentTime=pendin
 
 players.forEach(player => player.addEventListener("play", () => players.forEach(other => { if (other !== player) other.pause(); })));
 
-const cartForm = document.querySelector<HTMLFormElement>("#sandbox-cart-form");
-const cartItems = document.querySelector<HTMLElement>("[data-cart-items]");
-const cartFields = document.querySelector<HTMLElement>("[data-cart-fields]");
-const cartCount = document.querySelector<HTMLElement>("[data-cart-count]");
-const cartTotal = document.querySelector<HTMLElement>("[data-cart-total]");
-const cartEmpty = document.querySelector<HTMLElement>("[data-cart-empty]");
-const cartStatus = document.querySelector<HTMLElement>("[data-cart-status]");
-const cartPanel = document.querySelector<HTMLElement>(".sandbox-cart");
-const cartToggle = cartPanel?.querySelector<HTMLButtonElement>(".cart-toggle");
-const cartMiniTotal = cartPanel?.querySelector<HTMLElement>("[data-cart-mini-total]");
-cartToggle?.addEventListener("click",()=>{
- if(!cartPanel)return;
- const expand=cartPanel.dataset.collapsed==="true";
- cartPanel.dataset.collapsed=String(!expand);
- cartToggle.setAttribute("aria-expanded",String(expand));
- cartToggle.textContent=expand?"HIDE":"VIEW CART";
-});
-const checkoutButton = cartForm?.querySelector<HTMLButtonElement>("[data-open-checkout]");
-const checkoutReview = cartForm?.querySelector<HTMLDialogElement>("[data-checkout-review]");
-const confirmButton = cartForm?.querySelector<HTMLButtonElement>("[data-confirm-checkout]");
-const reviewCount = checkoutReview?.querySelector<HTMLElement>("[data-review-count]");
-const reviewTotal = checkoutReview?.querySelector<HTMLElement>("[data-review-total]");
-const officialOrigin = location.origin === "https://itchylemon.com";
-const consentWrapper = cartForm?.querySelector<HTMLElement>("[data-live-consent-wrapper]");
-const consentFieldset = consentWrapper?.querySelector<HTMLFieldSetElement>("fieldset");
-const deliveryConsent=consentFieldset?.querySelector<HTMLInputElement>('input[name="immediate_delivery"]');
-const withdrawalConsent=consentFieldset?.querySelector<HTMLInputElement>('input[name="withdrawal_ack"]');
-const syncConsent=()=>{if(withdrawalConsent)withdrawalConsent.value=deliveryConsent?.checked?"yes":""};
-const liveConfiguredForOrigin = officialOrigin && cartForm?.dataset.liveConfigured === "yes";
-const privateProof = cartForm?.querySelector<HTMLInputElement>('input[name="private_checkout_proof"]');
-const liveCheckout = liveConfiguredForOrigin && !!consentFieldset && (cartForm?.dataset.privateCheckout !== "yes" || !!privateProof?.value);
-const sandboxCheckout = !officialOrigin && location.origin === "https://preview-store-music-20261212.itchy-lemon.pages.dev";
-const checkoutAllowed = liveCheckout || sandboxCheckout;
-const checkoutBase = sandboxCheckout ? "https://itchy-lemon-store-checkout.itchylemon-booking.workers.dev" : "https://checkout.itchylemon.com";
-const checkoutLabel = sandboxCheckout ? "TEST CHECKOUT" : "CHECKOUT";
-const checkoutStatusMessage = (ready:boolean) => sandboxCheckout ? (ready ? "Test mode — no real payments." : "Test checkout currently unavailable.") : (ready ? "Secure checkout." : "Checkout currently unavailable.");
-if(cartForm && checkoutAllowed)cartForm.action=checkoutBase+"/checkout";
-if(consentWrapper)consentWrapper.hidden=!officialOrigin;
-if(consentFieldset)consentFieldset.disabled=true;
-if(checkoutButton)checkoutButton.textContent=checkoutLabel;
-if(cartStatus)cartStatus.textContent=checkoutStatusMessage(false);
-const cart = new Map<string,{title:string,format:string,cents:number}>();
-let checkoutReady=false;
-const renderCart=()=>{
- if(!cartItems||!cartFields||!cartCount||!cartTotal||!cartEmpty||!checkoutButton)return;
- cartItems.replaceChildren();cartFields.replaceChildren();
- let cents=0;
- for(const [sku,p] of cart){
-  cents+=p.cents;
-  const item=document.createElement("li"),label=document.createElement("span"),remove=document.createElement("button"),field=document.createElement("input");
-  label.textContent=p.title+" — "+p.format+" · €"+(p.cents/100).toFixed(2);
-  remove.type="button";remove.className="cart-remove";remove.textContent="×";remove.setAttribute("aria-label","Remove "+p.title+" "+p.format);
-  remove.addEventListener("click",()=>{cart.delete(sku);renderCart()});item.append(label,remove);cartItems.append(item);
-  field.type="hidden";field.name="sku";field.value=sku;cartFields.append(field);
- }
- cartCount.textContent=cart.size+" item"+(cart.size===1?"":"s");cartTotal.textContent="€"+(cents/100).toFixed(2);cartEmpty.hidden=cart.size>0;
- if(cartMiniTotal)cartMiniTotal.textContent=cartTotal.textContent;
- syncConsent();
- const canContinue=!checkoutSubmitting&&checkoutAllowed&&checkoutReady&&cart.size>0;
- checkoutButton.disabled=!canContinue;
- if(reviewCount)reviewCount.textContent=cartCount.textContent;
- if(reviewTotal)reviewTotal.textContent=cartTotal.textContent;
- if(confirmButton)confirmButton.disabled=!canContinue||(liveCheckout&&(!checkoutReview?.open||!deliveryConsent?.checked||!cartForm?.checkValidity()));
- document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>{const added=cart.has(b.dataset.cartSku||"");b.setAttribute("aria-pressed",String(added));b.setAttribute("aria-label",(added?"Remove ":"Add ")+(b.dataset.cartTitle||"")+" "+(b.dataset.cartFormat||"")+(added?" from cart":" to cart"));});
-};
-document.querySelectorAll<HTMLButtonElement>("[data-cart-sku]").forEach(b=>{
- const product=b.closest(".audio-product");
- product?.addEventListener("pointerleave",()=>product.removeAttribute("data-hover-suppressed"));
- b.addEventListener("click",()=>{
- const sku=b.dataset.cartSku||"",cents=Number(b.dataset.cartCents);
- if(!/^(amsterdam|blasted|inmyveins|wideopen):(mp3|wav)$/.test(sku)||!Number.isSafeInteger(cents))return;
- if(cart.has(sku)){
-  cart.delete(sku);
-  product?.setAttribute("data-hover-suppressed","");
- }else{
-  cart.set(sku,{title:b.dataset.cartTitle||"",format:b.dataset.cartFormat||"",cents});
-  product?.removeAttribute("data-hover-suppressed");
- }
- renderCart();if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);
- });
-});
-const checkoutAttemptField=document.querySelector<HTMLInputElement>("#sandbox-attempt-id");
-const checkoutAttemptStorage=liveCheckout?"itchylemon-store-live-attempt-v1":"itchylemon-store-sandbox-attempt-v1";
-type StoreAttempt={cart:string;id:string;created:number};
-let cachedAttempt:StoreAttempt|null=null;
-try{
- if(new URLSearchParams(location.search).get("order")==="complete"){
-  sessionStorage.removeItem(checkoutAttemptStorage);
-  history.replaceState(null,"",location.pathname);
- }else{
-  const raw=sessionStorage.getItem(checkoutAttemptStorage);
-  if(raw)cachedAttempt=JSON.parse(raw);
- }
-}catch{/* session storage can be disabled; memory fallback remains available */}
-function attemptForCart(){
- const signature=[...cart.keys()].sort().join(",");
- const now=Date.now();
- if(cachedAttempt?.cart===signature&&/^[a-f0-9]{64}$/.test(cachedAttempt.id)&&Number.isSafeInteger(cachedAttempt.created)&&cachedAttempt.created<=now&&now-cachedAttempt.created<86400000)return cachedAttempt.id;
- const id=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
- cachedAttempt={cart:signature,id,created:now};
- try{sessionStorage.setItem(checkoutAttemptStorage,JSON.stringify(cachedAttempt))}catch{}
- return id;
-}
-let checkoutSubmitting=false;
-const resetReview=()=>{
- if(deliveryConsent)deliveryConsent.checked=false;
- if(consentFieldset)consentFieldset.disabled=true;
- syncConsent();
- if(confirmButton)confirmButton.textContent="CONTINUE TO PAYMENT";
- renderCart();
-};
-checkoutButton?.addEventListener("click",()=>{
- if(!checkoutAllowed||!checkoutReady||!cart.size||checkoutSubmitting||!cartForm)return;
- if(sandboxCheckout){cartForm.requestSubmit();return}
- if(!liveCheckout||!checkoutReview||typeof checkoutReview.showModal!=="function"||!consentFieldset||!deliveryConsent)return;
- if(checkoutReview.open)return;
- deliveryConsent.checked=false;
- consentFieldset.disabled=false;
- checkoutReview.showModal();
- renderCart();
-});
-checkoutReview?.querySelectorAll<HTMLButtonElement>("[data-close-checkout],[data-back-checkout]").forEach(b=>b.addEventListener("click",()=>{if(!checkoutSubmitting)checkoutReview.close()}));
-checkoutReview?.addEventListener("cancel",e=>{if(checkoutSubmitting)e.preventDefault()});
-checkoutReview?.addEventListener("close",resetReview);
-cartForm?.addEventListener("submit",e=>{
- syncConsent();
- if(!checkoutReady||!cart.size||checkoutSubmitting||!checkoutAttemptField||!checkoutAllowed||(liveCheckout&&(!checkoutReview?.open||!deliveryConsent?.checked||consentFieldset?.disabled!==false||!cartForm.checkValidity()))){e.preventDefault();return}
- try{checkoutAttemptField.value=attemptForCart()}catch{e.preventDefault();if(cartStatus)cartStatus.textContent="Unable to initialize secure checkout. Please refresh.";return}
- checkoutSubmitting=true;
- if(checkoutButton){checkoutButton.disabled=true;checkoutButton.textContent="CONNECTING…";}
- if(confirmButton){confirmButton.disabled=true;confirmButton.textContent="CONNECTING…";}
-});
-consentFieldset?.addEventListener("change",renderCart);
-window.addEventListener("pageshow",()=>{checkoutSubmitting=false;if(checkoutButton)checkoutButton.textContent=checkoutLabel;if(checkoutReview?.open)checkoutReview.close();resetReview()});
-renderCart();
-if(checkoutAllowed)fetch(checkoutBase+"/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{checkoutReady=s?.ready===true;if(cartStatus)cartStatus.textContent=checkoutStatusMessage(checkoutReady);renderCart()}).catch(()=>{});
 
 </script>
   </body>

@@ -1,6 +1,8 @@
 ---
 import SiteHeader from "../../components/SiteHeader.astro";
 import PrivacyConsent from "../../components/PrivacyConsent.astro";
+import StoreDigitalCart from "../../components/StoreDigitalCart.astro";
+import { digitalCatalog } from "../../data/storeCatalog";
 import { originalReleases } from "../../data/originalReleases";
 import { expansionPreview, collection2026, collectionTracks, samplePackDrafts, samplePackTemplate, freePackDrafts } from "../../data/storeExpansion";
 export function getStaticPaths() {
@@ -19,7 +21,7 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="robots" content="noindex, nofollow"/>
   <meta name="theme-color" content="#07090c"/>
-  <meta name="description" content={heading + " · ITCHY LEMON STORE private review"}/>
+  <meta name="description" content={heading + " · ITCHY LEMON STORE"}/>
   <title>{heading.toUpperCase()} | Itchy Lemon Store</title>
   <link rel="icon" type="image/png" href="/favicon.png"/>
 </head>
@@ -36,15 +38,7 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
       <p class="eyebrow">ITCHY LEMON · {heading.toUpperCase()}</p>
       <h1>{heading}</h1>
       <p class="lead">{isCollection ? "Original music, collected." : "Tools for electronic music production."}</p>
-      <section class="sandbox-cart" aria-label="Shopping cart" data-collapsed="true">
-          <div class="sandbox-cart-head"><h2>YOUR CART</h2><span data-cart-count>0 items</span><strong class="cart-mini-total" data-cart-mini-total>€0.00</strong><button class="cart-toggle" type="button" aria-controls="store-cart-body" aria-expanded="false">VIEW CART</button></div>
-          <div class="cart-body" id="store-cart-body">
-          <p data-cart-empty>Your cart is empty.</p>
-          <ul data-cart-items></ul>
-          <div class="sandbox-cart-total"><strong>Total</strong><strong data-cart-total>€0.00</strong></div>
-          <button type="button" class="sandbox-checkout" data-open-checkout disabled>CHECKOUT</button>
-          </div>
-        </section>
+      <StoreDigitalCart />
       {isCollection ? (
         <section class="section" aria-label="Collections">
           <article class="feature">
@@ -60,8 +54,8 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
               </ol>
               <p class="spec">{collection2026.formats.join(" + ")}</p>
               <div class="actions">
-                {collection2026.proposedPriceCents !== null && <div><strong class="price">{price(collection2026.proposedPriceCents)}</strong><small>Proposed price</small></div>}
-                <button type="button" disabled>Currently unavailable</button>
+                <div><strong class="price">{price(digitalCatalog["collection:2026"].cents)}</strong><small>4 tracks · 8 files</small></div>
+                <button class="collection-purchase" type="button" data-cart-sku="collection:2026" data-cart-title={digitalCatalog["collection:2026"].title} data-cart-format="WAV + MP3" data-cart-cents={digitalCatalog["collection:2026"].cents}>ADD TO CART</button>
               </div>
             </div>
           </article>
@@ -114,17 +108,7 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
     </main>
   </div>
   <PrivacyConsent/>
-  <script>
-  const cartPanel = document.querySelector<HTMLElement>(".sandbox-cart");
-  const cartToggle = cartPanel?.querySelector<HTMLButtonElement>(".cart-toggle");
-  cartToggle?.addEventListener("click",()=>{
- if(!cartPanel)return;
- const expand=cartPanel.dataset.collapsed==="true";
- cartPanel.dataset.collapsed=String(!expand);
- cartToggle.setAttribute("aria-expanded",String(expand));
- cartToggle.textContent=expand?"HIDE":"VIEW CART";
-});
-</script>
+
 </body>
 </html>
 <style is:global>
@@ -194,6 +178,9 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
   .actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
   .price{display:block;color:var(--acid);font-size:27px;font-weight:700}
   .actions small{color:var(--muted);font-size:12px}
+  .collection-purchase{border:1px solid var(--acid);border-radius:10px;background:var(--acid);color:var(--bg);min-height:44px;padding:0 18px;font-weight:700;cursor:pointer}
+  .collection-purchase[aria-pressed="true"]{background:transparent;color:var(--acid)}
+  .collection-purchase:focus-visible{outline:2px solid var(--acid);outline-offset:3px}
   button{font:inherit}
   button:disabled{display:inline-flex;justify-content:center;align-items:center;border:1px solid var(--line);background:#10141b;color:var(--muted);min-height:44px;padding:0 16px;border-radius:10px;font-size:13px;cursor:not-allowed}
   .section-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}

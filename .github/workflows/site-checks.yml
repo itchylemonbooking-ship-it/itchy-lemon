@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Check digital STORE catalogue and entitlements
+        run: node scripts/check-store-bundles.mjs
       - name: Build Astro site
         run: npm run build
       - name: Validate generated internal links
