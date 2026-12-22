@@ -1,6 +1,8 @@
 ---
 import SiteHeader from "../../components/SiteHeader.astro";
 import PrivacyConsent from "../../components/PrivacyConsent.astro";
+import { createDecipheriv } from "node:crypto";
+import encryptedDrops from "../../data/merchReleaseDrops.enc.json";
 import { expansionPreview } from "../../data/storeExpansion";
 const showReview = ["main", "preview/merch-integration-20261219"].includes(process.env.CF_PAGES_BRANCH) || expansionPreview;
 // Official draft product images, downloaded from the authenticated partner UI,
@@ -30,12 +32,13 @@ const releaseDrops = [
   { id: "in-my-veins", name: "In My Veins", colours: "Bottle green / Petrol" }
 ];
 function releaseDropMarkup() {
-  const count = Number(process.env.IL_RELEASE_DROPS_COUNT || 0);
-  if (!count) return "";
-  if (!Number.isInteger(count) || count !== 34) throw new Error("Invalid private Release Drops image count");
-  const chunks = Array.from({length:count}, (_,i)=>process.env["IL_RELEASE_DROPS_"+String(i).padStart(2,"0")]);
-  if (chunks.some(x=>!x)) throw new Error("Incomplete private Release Drops images");
-  const images = JSON.parse(chunks.join(""));
+  const secret = process.env.IL_RELEASE_DROPS_KEY;
+  if (!secret) return "";
+  const key = Buffer.from(secret,"base64");
+  if (key.length !== 32) throw new Error("Invalid private Release Drops key");
+  const decipher = createDecipheriv("aes-256-gcm",key,Buffer.from(encryptedDrops.iv,"base64"));
+  decipher.setAuthTag(Buffer.from(encryptedDrops.tag,"base64"));
+  const images = JSON.parse(Buffer.concat([decipher.update(Buffer.from(encryptedDrops.ciphertext,"base64")),decipher.final()]).toString("utf8"));
   for (const {id} of releaseDrops) {
     if (typeof images[id] !== "string" || !/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(images[id])) throw new Error("Invalid Release Drops image: "+id);
   }
