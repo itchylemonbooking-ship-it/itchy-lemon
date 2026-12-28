@@ -9,10 +9,18 @@ export const storeTermsPublic = storeTermsPublicV1
   .replace("MP3 320 kbps: 1,49 EUR por faixa; WAV: 2,99 EUR por faixa.","Single: 1,99 EUR por faixa, incluindo WAV lossless e MP3 320 kbps. 2026 Collection: 5,99 EUR, incluindo as quatro faixas em ambos os formatos (oito ficheiros).")
   .replace("MP3 320 kbps: EUR 1.49 per track; WAV: EUR 2.99 per track.","Single: EUR 1.99 per track, including WAV lossless and MP3 320 kbps. 2026 Collection: EUR 5.99, including all four tracks in both formats (eight files).")
   .replace("com o formato escolhido","com os formatos incluídos");
+// 28 Dec 2026: candidate for CHEMTRAILS; older archived versions remain unchanged.
+export const storeTermsPublicV2 = storeTermsPublic
+  .replace("Amsterdam, Blasted, In My Veins e Wide Open.", "Amsterdam, Blasted, In My Veins, Wide Open e CHEMTRAILS.")
+  .replace("Amsterdam, Blasted, In My Veins and Wide Open.", "Amsterdam, Blasted, In My Veins, Wide Open and CHEMTRAILS.")
+  .replace("incluindo WAV lossless e MP3 320 kbps.", "incluindo WAV e MP3 320 kbps. CHEMTRAILS é uma remasterização de 2026 a partir do MP3 original de 2016, fornecida também em WAV 24 bits/44,1 kHz (não é um master original sem perdas).")
+  .replace("including WAV lossless and MP3 320 kbps.", "including WAV and MP3 320 kbps. CHEMTRAILS is a 2026 remaster of the original 2016 MP3 source, also supplied as 24-bit/44.1 kHz WAV (not an original lossless master).")
+  .replace("as quatro faixas em ambos os formatos (oito ficheiros)", "as cinco faixas em ambos os formatos (dez ficheiros)")
+  .replace("all four tracks in both formats (eight files)", "all five tracks in both formats (ten files)");
 export interface ApprovedStoreTerms { version: string; content: string; }
 export function getApprovedStoreTerms(): ApprovedStoreTerms | null {
   // The identical approved public content is archived in D1 before opening checkout.
-  return {version:"1.1-public-20261222",content:storeTermsPublic};
+  return {version:"1.2-public-20261228",content:storeTermsPublicV2};
 }
 // Explicitly authorised for the password-protected private checkout only.
 export function getPrivateStoreTerms(): ApprovedStoreTerms { return {version:"0.3-private-20261216",content:storeTermsDraft}; }
