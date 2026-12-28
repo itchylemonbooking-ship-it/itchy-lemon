@@ -4,6 +4,7 @@ import PrivacyConsent from "../../components/PrivacyConsent.astro";
 import StoreDigitalCart from "../../components/StoreDigitalCart.astro";
 import { digitalCatalog } from "../../data/storeCatalog";
 import { storeReleases } from "../../data/storeReleases";
+import { originalReleases } from "../../data/originalReleases";
 import { expansionPreview, collection2026, collectionTracks, samplePackDrafts, samplePackTemplate, freePackDrafts } from "../../data/storeExpansion";
 export function getStaticPaths() {
   return expansionPreview ? [{params:{section:"collections"}},{params:{section:"producer-tools"}}] : [];
