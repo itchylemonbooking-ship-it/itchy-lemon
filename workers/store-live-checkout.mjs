@@ -1,5 +1,5 @@
 // LIVE STORE candidate — staged only. Do not enable until release checklist is approved.
-const MASTER_OBJECTS=Object.freeze({"amsterdam:mp3":{"key":"mp3/ITCHY LEMON - AMSTERDAM (Original Mix).mp3","size":15886755,"etag":"dd0f03d8e0b1577f5fde519067c5cb53"},"blasted:mp3":{"key":"mp3/ITCHY LEMON - BLASTED (Original Mix).mp3","size":13598036,"etag":"ce400ebf200d587b9d59044124243946"},"inmyveins:mp3":{"key":"mp3/ITCHY LEMON - IN MY VEINS (Original Mix).mp3","size":17450866,"etag":"513b09a5b57520adda39f16b359d2ab1"},"wideopen:mp3":{"key":"mp3/ITCHY LEMON - WIDE OPEN (Original Mix).mp3","size":18946963,"etag":"00a92f668d6d9694fba99decae0a0142"},"amsterdam:wav":{"key":"wav/ITCHY LEMON - AMSTERDAM (Original Mix).wav","size":103570666,"etag":"8c2731cdb14d66e35ac732022061aee3"},"blasted:wav":{"key":"wav/ITCHY LEMON - BLASTED (Original Mix).wav","size":88021032,"etag":"94de715f10fca7c71c2bb2e5ffcc5d5b"},"inmyveins:wav":{"key":"wav/ITCHY LEMON - IN MY VEINS (Original Mix).wav","size":112509274,"etag":"dbb11d1bef4e2b65d9b5ad3ce462339e"},"wideopen:wav":{"key":"wav/ITCHY LEMON - WIDE OPEN (Original Mix).wav","size":121601636,"etag":"b167ea1e9b023713371d881c8b943e4e"}});
+const MASTER_OBJECTS=Object.freeze({"chemtrails:mp3":{"key":"mp3/ITCHY LEMON - CHEMTRAILS.mp3","size":9121959,"etag":"316a62780b2d79aea256d1e1c48ad63f"},"chemtrails:wav":{"key":"wav/ITCHY LEMON - CHEMTRAILS.wav","size":60329530,"etag":"671e622b059d25f7c530bf7048dca735"},"amsterdam:mp3":{"key":"mp3/ITCHY LEMON - AMSTERDAM (Original Mix).mp3","size":15886755,"etag":"dd0f03d8e0b1577f5fde519067c5cb53"},"blasted:mp3":{"key":"mp3/ITCHY LEMON - BLASTED (Original Mix).mp3","size":13598036,"etag":"ce400ebf200d587b9d59044124243946"},"inmyveins:mp3":{"key":"mp3/ITCHY LEMON - IN MY VEINS (Original Mix).mp3","size":17450866,"etag":"513b09a5b57520adda39f16b359d2ab1"},"wideopen:mp3":{"key":"mp3/ITCHY LEMON - WIDE OPEN (Original Mix).mp3","size":18946963,"etag":"00a92f668d6d9694fba99decae0a0142"},"amsterdam:wav":{"key":"wav/ITCHY LEMON - AMSTERDAM (Original Mix).wav","size":103570666,"etag":"8c2731cdb14d66e35ac732022061aee3"},"blasted:wav":{"key":"wav/ITCHY LEMON - BLASTED (Original Mix).wav","size":88021032,"etag":"94de715f10fca7c71c2bb2e5ffcc5d5b"},"inmyveins:wav":{"key":"wav/ITCHY LEMON - IN MY VEINS (Original Mix).wav","size":112509274,"etag":"dbb11d1bef4e2b65d9b5ad3ce462339e"},"wideopen:wav":{"key":"wav/ITCHY LEMON - WIDE OPEN (Original Mix).wav","size":121601636,"etag":"b167ea1e9b023713371d881c8b943e4e"}});
 // Optional free Gmail transport. Never silently fall back to another sender.
 function mailTransportReady(env){
  const transport=env.STORE_MAIL_TRANSPORT||"cloudflare";
@@ -99,13 +99,24 @@ const CATALOG = Object.freeze({
   "blasted:dual": {"title":"BLASTED","format":"WAV + MP3","cents":199},
   "inmyveins:dual": {"title":"IN MY VEINS","format":"WAV + MP3","cents":199},
   "wideopen:dual": {"title":"WIDE OPEN","format":"WAV + MP3","cents":199},
-  "collection:2026": {"title":"2026 Collection","format":"WAV + MP3","cents":599}
+  "chemtrails:mp3": {"title":"CHEMTRAILS","format":"mp3","cents":149},
+  "chemtrails:wav": {"title":"CHEMTRAILS","format":"wav","cents":299},
+  "chemtrails:dual": {"title":"CHEMTRAILS","format":"WAV + MP3","cents":199},
+  "collection:2026": {"title":"2026 Collection","format":"WAV + MP3","cents":599},
+  "collection:2026-v2": {"title":"2026 Collection","format":"WAV + MP3","cents":599}
 });
-const BUNDLE_TERMS_VERSION = "1.1-public-20261222";
-const BUNDLE_SKUS = new Set(["amsterdam:dual","blasted:dual","inmyveins:dual","wideopen:dual","collection:2026"]);
+const PREVIOUS_BUNDLE_TERMS_VERSION = "1.1-public-20261222";
+const BUNDLE_TERMS_VERSION = "1.2-public-20261228";
+const BUNDLE_TERMS_VERSIONS = new Set([PREVIOUS_BUNDLE_TERMS_VERSION,BUNDLE_TERMS_VERSION]);
+const OLD_TRACKS = ["amsterdam","blasted","inmyveins","wideopen"];
+const NEW_TRACKS = [...OLD_TRACKS,"chemtrails"];
+const OLD_BUNDLE_SKUS = new Set([...OLD_TRACKS.map(s=>s+":dual"),"collection:2026"]);
+const NEW_BUNDLE_SKUS = new Set([...NEW_TRACKS.map(s=>s+":dual"),"collection:2026-v2"]);
+const BUNDLE_SKUS = new Set([...OLD_BUNDLE_SKUS,...NEW_BUNDLE_SKUS]);
 function entitledMasterSkus(cart){
  const skus=cart.skus.flatMap(sku=>{
-  if(sku==="collection:2026")return Object.keys(MASTER_OBJECTS);
+  if(sku==="collection:2026")return OLD_TRACKS.flatMap(s=>[s+":mp3",s+":wav"]);
+  if(sku==="collection:2026-v2")return NEW_TRACKS.flatMap(s=>[s+":mp3",s+":wav"]);
   if(BUNDLE_SKUS.has(sku)){const slug=sku.split(":")[0];return [slug+":mp3",slug+":wav"];}
   return [sku];
  });
@@ -113,9 +124,11 @@ function entitledMasterSkus(cart){
 }
 function validateNewCart(skus,version){
  const cart=validateCart(skus);
- if(version===BUNDLE_TERMS_VERSION){
-  if(cart.skus.some(s=>!BUNDLE_SKUS.has(s))||(cart.skus.includes("collection:2026")&&cart.skus.length!==1))throw Error("Invalid or overlapping products");
- }else if(cart.skus.some(s=>BUNDLE_SKUS.has(s)))throw Error("Bundle checkout unavailable");
+ const allowed=version===BUNDLE_TERMS_VERSION?NEW_BUNDLE_SKUS:version===PREVIOUS_BUNDLE_TERMS_VERSION?OLD_BUNDLE_SKUS:null;
+ const collection=version===BUNDLE_TERMS_VERSION?"collection:2026-v2":"collection:2026";
+ if(allowed){
+  if(cart.skus.some(s=>!allowed.has(s))||(cart.skus.includes(collection)&&cart.skus.length!==1))throw Error("Invalid or overlapping products");
+ }else if(cart.skus.some(s=>BUNDLE_SKUS.has(s)||s.startsWith("chemtrails:")))throw Error("Bundle checkout unavailable");
  return cart;
 }
 function validateCart(skus){if(!Array.isArray(skus)||skus.length<1||skus.length>8||new Set(skus).size!==skus.length||skus.some(s=>typeof s!=="string"||!Object.hasOwn(CATALOG,s)))throw Error("Invalid or unavailable product");return {skus:[...skus].sort(),total:skus.reduce((n,s)=>n+CATALOG[s].cents,0)}}
@@ -483,7 +496,7 @@ export default {async scheduled(_event,env){await processReissue(env)},async fet
   const ready=liveReady(env);
   if(u.pathname==="/status"&&req.method==="GET"&&u.origin===env.CHECKOUT_ORIGIN&&req.headers.get("Origin")===env.LIVE_STORE_ORIGIN){
    const requested=u.searchParams.get("terms_version");
-   const versionReady=ready&&(!requested||requested===env.TERMS_VERSION)&&(env.TERMS_VERSION!==BUNDLE_TERMS_VERSION||(/^[a-f0-9]{64}$/.test(env.STORE_PRIVATE_CHECKOUT_SECRET||"")&&!!await archivedTerms(env.LIVE_ORDERS,env.TERMS_VERSION)));
+   const versionReady=ready&&(!requested||requested===env.TERMS_VERSION)&&(!BUNDLE_TERMS_VERSIONS.has(env.TERMS_VERSION)||(/^[a-f0-9]{64}$/.test(env.STORE_PRIVATE_CHECKOUT_SECRET||"")&&!!await archivedTerms(env.LIVE_ORDERS,env.TERMS_VERSION)));
    return new Response(JSON.stringify({ready:versionReady}),{headers:{...headers,"Content-Type":"application/json","Access-Control-Allow-Origin":env.LIVE_STORE_ORIGIN,"Vary":"Origin"}});
   }
   // Receive authenticated Stripe notifications independently of the new-sales gate.
@@ -501,7 +514,7 @@ export default {async scheduled(_event,env){await processReissue(env)},async fet
    if(!req.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return response("Unsupported content",415);
    const raw=await req.text();if(raw.length>1024)return response("Invalid cart",400);
    const data=new URLSearchParams(raw);
-   if((privateLiveMode(env)||env.TERMS_VERSION===BUNDLE_TERMS_VERSION)&&!await verifyPrivateCheckoutProof(data.get("private_checkout_proof"),env.STORE_PRIVATE_CHECKOUT_SECRET))return response("Private checkout session expired or unauthorized. Return to STORE and refresh.",403);
+   if((privateLiveMode(env)||BUNDLE_TERMS_VERSIONS.has(env.TERMS_VERSION))&&!await verifyPrivateCheckoutProof(data.get("private_checkout_proof"),env.STORE_PRIVATE_CHECKOUT_SECRET))return response("Private checkout session expired or unauthorized. Return to STORE and refresh.",403);
    if(data.get("terms_version")!==env.TERMS_VERSION||data.get("immediate_delivery")!=="yes"||data.get("withdrawal_ack")!=="yes")return response("Digital delivery consent required",400);
    if(!await archivedTerms(env.LIVE_ORDERS,env.TERMS_VERSION))return response("Sales terms temporarily unavailable",503);
    let cart;try{cart=validateNewCart(data.getAll("sku"),env.TERMS_VERSION)}catch{return response("Invalid or overlapping cart",400)}
@@ -522,7 +535,7 @@ export default {async scheduled(_event,env){await processReissue(env)},async fet
     return checkoutRedirect(previous,cart,owner,browser,u.origin);
    }
    const body=new URLSearchParams({mode:"payment","managed_payments[enabled]":"true",success_url:u.origin+"/receipt?session_id={CHECKOUT_SESSION_ID}",cancel_url:env.LIVE_STORE_ORIGIN+"/store/","metadata[purpose]":"itchy-lemon-store-live","metadata[owner]":owner,"metadata[skus]":cart.skus.join(","),"metadata[terms_version]":env.TERMS_VERSION});
-   cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());if(sku!=="collection:2026")body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][metadata][store_sku]",sku);body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
+   cart.skus.forEach((sku,i)=>{const p=CATALOG[sku],k="line_items["+i+"]";body.set(k+"[quantity]","1");body.set(k+"[price_data][currency]","eur");body.set(k+"[price_data][unit_amount]",String(p.cents));body.set(k+"[price_data][product_data][name]","ITCHY LEMON – "+p.title+" – "+p.format.toUpperCase());if(!sku.startsWith("collection:"))body.set(k+"[price_data][product_data][images][0]","https://itchy-lemon-store-preview.itchylemon-booking.workers.dev/store/"+sku.split(":")[0]+"/cover");body.set(k+"[price_data][product_data][metadata][store_sku]",sku);body.set(k+"[price_data][product_data][tax_code]","txcd_10401100");body.set(k+"[price_data][tax_behavior]","inclusive")});
    let s;try{s=await stripe(env,"checkout/sessions",body,owner)}catch(e){if(e?.stripeDiagnostic?.status===409)return response("Checkout already being created. Return to STORE and retry the same cart.",409);throw e}
    const redirect=checkoutRedirect(s,cart,owner,browser,u.origin);
    if(redirect.status!==303)return redirect;

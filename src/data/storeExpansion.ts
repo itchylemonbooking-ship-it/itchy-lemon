@@ -1,7 +1,7 @@
 // Private STORE architecture in protected production and preview. This module never enables a purchase.
 // Paid legacy MUSIC SKUs retain their original price and delivery rights.
 // A future launch requires explicit approval and server-side product/rights/terms/delivery validation.
-export const expansionPreview = ["main", "preview/store-expansion-20261221", "preview/store-polish-20261221", "preview/store-cart-alignment-20261221", "preview/store-bundles-20261222", "preview/store-merch-lifestyle-20261222", "preview/merch-release-products-20261222", "preview/merch-full-galleries-20261222"].includes(process.env.CF_PAGES_BRANCH ?? "");
+export const expansionPreview = ["main", "preview/store-chemtrails-20261228", "preview/store-expansion-20261221", "preview/store-polish-20261221", "preview/store-cart-alignment-20261221", "preview/store-bundles-20261222", "preview/store-merch-lifestyle-20261222", "preview/merch-release-products-20261222", "preview/merch-full-galleries-20261222"].includes(process.env.CF_PAGES_BRANCH ?? "");
 export type DigitalPackDraft = {
   id: string;
   kind: "collection" | "sample-pack" | "free-pack";
@@ -21,14 +21,14 @@ export type DigitalPackDraft = {
   deliveryValidated: boolean;
   checkoutValidated: boolean;
 };
-export const collectionTracks = ["amsterdam", "blasted", "wideopen", "inmyveins"] as const;
+export const collectionTracks = ["amsterdam", "blasted", "wideopen", "inmyveins", "chemtrails"] as const;
 export const collection2026: DigitalPackDraft = {
   id: "collection-2026", kind: "collection", title: "2026 Collection",
-  description: "Four original releases. One collection.",
+  description: "Five original releases. One collection.",
   artwork: null, demoAudio: null,
-  contents: ["Amsterdam", "Blasted", "Wide Open", "In My Veins"],
+  contents: ["Amsterdam", "Blasted", "Wide Open", "In My Veins", "CHEMTRAILS"],
   formats: ["WAV", "MP3 320 kbps"], bpm: null, keys: null, licence: null,
-  priceCents: 599, proposedPriceCents: null, checkoutSku: "collection:2026",
+  priceCents: 599, proposedPriceCents: null, checkoutSku: "collection:2026-v2",
   rightsValidated: false, deliveryValidated: false, checkoutValidated: false,
 };
 // Real packs are added here only after files, cover, demo, inventory and licence exist.

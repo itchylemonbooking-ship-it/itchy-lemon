@@ -4,7 +4,8 @@ export const digitalCatalog = {
  "blasted:dual": {title:"BLASTED",format:"WAV + MP3",cents:199},
  "wideopen:dual": {title:"WIDE OPEN",format:"WAV + MP3",cents:199},
  "inmyveins:dual": {title:"IN MY VEINS",format:"WAV + MP3",cents:199},
- "collection:2026": {title:"2026 Collection",format:"WAV + MP3",cents:599}
+ "chemtrails:dual": {title:"CHEMTRAILS",format:"WAV + MP3",cents:199},
+ "collection:2026-v2": {title:"2026 Collection",format:"WAV + MP3",cents:599}
 } as const;
 export type DigitalSku = keyof typeof digitalCatalog;
-export function hasOverlap(skus: string[]) {return new Set(skus).size!==skus.length||(skus.includes("collection:2026")&&skus.length>1);}
+export function hasOverlap(skus: string[]) {return new Set(skus).size!==skus.length||(skus.includes("collection:2026-v2")&&skus.length>1);}

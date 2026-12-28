@@ -27,3 +27,22 @@ assert(verifyLineItems({has_more:false,data:[line("amsterdam:dual","AMSTERDAM","
 assert(verifyLineItems({has_more:false,data:[line("amsterdam:mp3","AMSTERDAM","MP3",149)]},validateCart(["amsterdam:mp3"])));
 assert.equal(await verifyPrivateCheckoutProof("", "a".repeat(64)),false);
 console.log("New and legacy catalogue, price, entitlements, overlapping cart, Stripe line-items and missing proof: passed.");
+
+const v2="1.2-public-20261228", five=[...slugs,"chemtrails"];
+const chem=validateNewCart(["chemtrails:dual"],v2);
+assert.equal(chem.total,199);
+assert.deepEqual(entitledMasterSkus(chem),["chemtrails:mp3","chemtrails:wav"]);
+assert.throws(()=>validateNewCart(["chemtrails:dual"],version));
+assert.throws(()=>validateNewCart(["chemtrails:mp3"],v2));
+assert.throws(()=>validateNewCart(["chemtrails:wav"],legacy));
+const newCollection=validateNewCart(["collection:2026-v2"],v2);
+assert.equal(newCollection.total,599);
+assert.deepEqual(entitledMasterSkus(newCollection),five.flatMap(s=>[s+":mp3",s+":wav"]).sort());
+assert.equal(entitledMasterSkus(collection).length,8);
+assert.throws(()=>validateNewCart(["collection:2026"],v2));
+assert.throws(()=>validateNewCart(["collection:2026-v2"],version));
+for(const slug of five){assert.throws(()=>validateNewCart(["collection:2026-v2",slug+":dual"],v2));}
+assert.equal(validateNewCart(five.map(s=>s+":dual"),v2).total,995);
+assert(verifyLineItems({has_more:false,data:[line("chemtrails:dual","CHEMTRAILS","WAV + MP3",199)]},chem));
+assert(verifyLineItems({has_more:false,data:[line("collection:2026-v2","2026 Collection","WAV + MP3",599)]},newCollection));
+console.log("CHEMTRAILS and new collection; historical 8-file entitlements preserved: passed.");

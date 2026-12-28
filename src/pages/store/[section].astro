@@ -3,14 +3,14 @@ import SiteHeader from "../../components/SiteHeader.astro";
 import PrivacyConsent from "../../components/PrivacyConsent.astro";
 import StoreDigitalCart from "../../components/StoreDigitalCart.astro";
 import { digitalCatalog } from "../../data/storeCatalog";
-import { originalReleases } from "../../data/originalReleases";
+import { storeReleases } from "../../data/storeReleases";
 import { expansionPreview, collection2026, collectionTracks, samplePackDrafts, samplePackTemplate, freePackDrafts } from "../../data/storeExpansion";
 export function getStaticPaths() {
   return expansionPreview ? [{params:{section:"collections"}},{params:{section:"producer-tools"}}] : [];
 }
 const isCollection = Astro.params.section === "collections";
 const heading = isCollection ? "Collections" : "Producer Tools";
-const collectionReleases = collectionTracks.map(slug => originalReleases.find(release => release.slug === slug)).filter(Boolean);
+const collectionReleases = collectionTracks.map(slug => storeReleases.find(release => release.slug === slug)).filter(Boolean);
 const packs = samplePackDrafts.length ? samplePackDrafts : [samplePackTemplate];
 const price = (cents: number) => "€" + (cents / 100).toFixed(2);
 ---
@@ -42,7 +42,7 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
       {isCollection ? (
         <section class="section" aria-label="Collections">
           <article class="feature">
-            <div class="cover-grid" aria-label="Four original release artworks">
+            <div class="cover-grid" aria-label="Five original release artworks">
               {collectionReleases.map(release => release && <img src={release.cover} alt={release.title + " artwork"} width="250" height="250" loading="lazy"/>)}
             </div>
             <div class="copy">
@@ -50,12 +50,12 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
               <h2>{collection2026.title}</h2>
               <p class="description">{collection2026.description}</p>
               <ol class="track-list">
-                {collectionReleases.map(release => release && <li><a href={"/store/#track-" + release.slug}>{release.title}</a><span>Original Mix</span></li>)}
+                {collectionReleases.map(release => release && <li><a href={"/store/#track-" + release.slug}>{release.title}</a><span>{release.slug === "chemtrails" ? "2026 Remaster" : "Original Mix"}</span></li>)}
               </ol>
-              <p class="spec">{collection2026.formats.join(" + ")}</p>
+              <p class="spec">{collection2026.formats.join(" + ")}</p><p class="spec">CHEMTRAILS is a 2026 remaster from the original MP3 source.</p>
               <div class="actions">
-                <div><strong class="price">{price(digitalCatalog["collection:2026"].cents)}</strong><small>4 tracks · 8 files</small></div>
-                <button class="collection-purchase" type="button" data-cart-sku="collection:2026" data-cart-title={digitalCatalog["collection:2026"].title} data-cart-format="WAV + MP3" data-cart-cents={digitalCatalog["collection:2026"].cents}>ADD TO CART</button>
+                <div><strong class="price">{price(digitalCatalog["collection:2026-v2"].cents)}</strong><small>5 tracks · 10 files</small></div>
+                <button class="collection-purchase" type="button" data-cart-sku="collection:2026-v2" data-cart-title={digitalCatalog["collection:2026-v2"].title} data-cart-format="WAV + MP3" data-cart-cents={digitalCatalog["collection:2026-v2"].cents}>ADD TO CART</button>
               </div>
             </div>
           </article>
@@ -164,8 +164,8 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
 
   .section{margin-top:48px}
   .feature{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);align-items:start;gap:26px;padding:22px;border:1px solid var(--line);border-radius:28px;background:rgba(16,20,27,.72);box-shadow:0 24px 80px rgba(0,0,0,.24)}
-  .cover-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;aspect-ratio:1;overflow:hidden;border-radius:20px;background:#10141b}
-  .cover-grid img{display:block;width:100%;height:100%;aspect-ratio:1;object-fit:cover}
+  .cover-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:4px;aspect-ratio:1;overflow:hidden;border-radius:20px;background:#10141b}.cover-grid img{grid-column:span 2;min-height:0}.cover-grid img:nth-child(-n+2){grid-column:span 3}
+  .cover-grid img{display:block;width:100%;height:100%;min-height:0;object-fit:cover}
   .copy{min-width:0}
   .small{font-size:12px;margin:0 0 12px;letter-spacing:.18em}
   h2{margin:0;font-size:clamp(24px,3.8vw,40px);line-height:1;letter-spacing:-.04em}
