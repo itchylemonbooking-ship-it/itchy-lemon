@@ -6,7 +6,7 @@ import encryptedDrops from "../../data/merchReleaseDrops.enc.json";
 import encryptedReleaseProducts from "../../data/merchReleaseProducts.enc.json";
 import encryptedDirectGallery from "../../data/merch/gallery-direct.enc.json";
 import { expansionPreview } from "../../data/storeExpansion";
-const showReview = ["main", "preview/merch-integration-20261219"].includes(process.env.CF_PAGES_BRANCH) || expansionPreview;
+const showReview = ["main", "preview/merch-integration-20261219", "merch/essentials-statement-20261228"].includes(process.env.CF_PAGES_BRANCH) || expansionPreview;
 // Official draft product images, downloaded from the authenticated partner UI,
 // are embedded only into password-protected STORE builds as fallback photos.
 function reviewVariants() {
