@@ -31,22 +31,6 @@ export async function onRequest(ctx) {
   let path;
   try {path=decodeURIComponent(new URL(ctx.request.url).pathname).toLowerCase();}catch{return denied(503)}
   if(!(path==="/store"||path==="/store.html"||path.startsWith("/store/")))return ctx.next();
-  // Temporary V2 capture access: isolated preview, GET and explicit expiry.
-  if (new URL(ctx.request.url).origin === "https://preview-merch-reel-20261229.itchy-lemon.pages.dev" &&
-      new URL(ctx.request.url).pathname === "/store/merch/" && ctx.request.method === "GET" &&
-      Date.now() < Date.parse("2026-12-30T00:30:00Z")) {
-    const capture = ctx.request.headers.get("X-IL-Reel-Capture") || "";
-    if (/^[A-Za-z0-9_-]{43}$/.test(capture)) {
-      const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(capture))),v=>v.toString(16).padStart(2,"0")).join("");
-      if (await matches(digest, "c839c15484cb67bc9e21abba80ab6253a16e48e1bc23d196b3d92bf7af07480c")) {
-        const response = await ctx.next();
-        const headers = new Headers(response.headers);
-        for (const [k,v] of Object.entries(privateHeaders)) headers.set(k,v);
-        headers.set("Vary","Authorization, X-IL-Reel-Capture");
-        return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
-      }
-    }
-  }
   // Explicit, reversible MUSIC-only release. Preview hosts and MERCH stay protected.
   // Leave unset until the public checkout and immutable public terms are ready.
   const url = new URL(ctx.request.url);
