@@ -51,9 +51,9 @@ const price = (cents: number) => "€" + (cents / 100).toFixed(2);
               <h2>{collection2026.title}</h2>
               <p class="description">{collection2026.description}</p>
               <ol class="track-list">
-                {collectionReleases.map(release => release && <li><a href={"/store/#track-" + release.slug}>{release.title}</a><span>{release.slug === "chemtrails" ? "2026 Remaster" : "Original Mix"}</span></li>)}
+                {collectionReleases.map(release => release && <li><a href={"/store/#track-" + release.slug}>{release.title}</a><span>Original Mix</span></li>)}
               </ol>
-              <p class="spec">{collection2026.formats.join(" + ")}</p><p class="spec">CHEMTRAILS is a 2026 remaster from the original MP3 source.</p>
+              <p class="spec">{collection2026.formats.join(" + ")}</p>
               <div class="actions">
                 <div><strong class="price">{price(digitalCatalog["collection:2026-v2"].cents)}</strong><small>5 tracks · 10 files</small></div>
                 <button class="collection-purchase" type="button" data-cart-sku="collection:2026-v2" data-cart-title={digitalCatalog["collection:2026-v2"].title} data-cart-format="WAV + MP3" data-cart-cents={digitalCatalog["collection:2026-v2"].cents}>ADD TO CART</button>
