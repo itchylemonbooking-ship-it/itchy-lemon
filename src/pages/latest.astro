@@ -1,7 +1,16 @@
 ---
-import { latestRelease, previousReleases } from "../data/originalReleases";
+import { originalReleases } from "../data/originalReleases";
 import PrivacyConsent from "../components/PrivacyConsent.astro";
 import HubSpotTracking from "../components/HubSpotTracking.astro";
+// Keep this feature local to Latest until the wider catalogue is explicitly updated.
+const latestRelease: (typeof originalReleases)[number] = {
+  slug: "chemtrails", title: "CHEMTRAILS", year: "2026",
+  description: "Originally produced in 2016, remastered for its first official release in 2026.",
+  cover: "/media/chemtrails-cover.webp",
+  spotify: "https://open.spotify.com/album/2Z9TY4fKlOo8ekL23RDELe",
+  platforms: [],
+};
+const previousReleases = originalReleases.filter(release => release.slug !== latestRelease.slug);
 ---
 <!doctype html>
 <html lang="en">
