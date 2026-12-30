@@ -684,7 +684,7 @@ const canBuy = (p: Product) => paymentsEnabled && p.available && p.files.length 
                 <div class="audio-products"><h3 class="dj-heading">FOR DJS</h3>
                   {track.products.filter(p => p.id === "dual").map(p => (
                     <div class:list={["audio-product", !auditedAudio.has(track.slug) && "is-unavailable"]}>
-                      <strong>{auditedAudio.has(track.slug) ? "ADD TO CART" : "WAV + MP3"}</strong><span class="audio-format">{track.slug === "chemtrails" ? "WAV 24-bit / 44.1 kHz + MP3 320 kbps · Remastered from original MP3 source" : "WAV Lossless + MP3 320 kbps"}</span><span class="product-price">{price(p)}</span>
+                      <strong>{auditedAudio.has(track.slug) ? "ADD TO CART" : "WAV + MP3"}</strong><span class="audio-format">{track.slug === "chemtrails" ? "WAV + MP3 320 kbps" : "WAV Lossless + MP3 320 kbps"}</span><span class="product-price">{price(p)}</span>
                       {auditedAudio.has(track.slug) ? <button class="purchase" type="button" data-cart-sku={`${track.slug}:dual`} data-cart-title={track.title} data-cart-format="WAV + MP3" data-cart-cents={digitalCatalog[`${track.slug}:dual` as DigitalSku]?.cents}>ADD TO CART</button> : <span class="availability-note">Currently unavailable</span>}
                     </div>
                   ))}
