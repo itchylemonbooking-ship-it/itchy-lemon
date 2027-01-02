@@ -33,7 +33,7 @@ export async function onRequest(ctx) {
   if(!(path==="/store"||path==="/store.html"||path.startsWith("/store/")))return ctx.next();
   // Private, temporary capture of the hosted MERCH page only; no public access.
   const captureUrl=new URL(ctx.request.url);
-  if(captureUrl.origin==="https://preview-merch-live-reel-20270102.itchy-lemon.pages.dev" && captureUrl.pathname==="/store/merch/" && ctx.request.method==="GET" && Date.now()<Date.parse("2027-01-02T12:20:50.741382+00:00")){
+  if(captureUrl.origin==="https://preview-merch-live-reel-2027.itchy-lemon.pages.dev" && captureUrl.pathname==="/store/merch/" && ctx.request.method==="GET" && Date.now()<Date.parse("2027-01-02T12:20:50.741382+00:00")){
     const capture=ctx.request.headers.get("X-IL-Reel-Capture")||"";
     if(/^[A-Za-z0-9_-]{43}$/.test(capture)){
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(capture))),v=>v.toString(16).padStart(2,"0")).join("");
