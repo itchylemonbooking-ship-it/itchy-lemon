@@ -34,6 +34,14 @@ export async function onRequest(ctx) {
   // Explicit, reversible MUSIC-only release. Preview hosts and MERCH stay protected.
   // Leave unset until the public checkout and immutable public terms are ready.
   const url = new URL(ctx.request.url);
+  // Temporary MERCH recording access only; never opens checkout or MUSIC.
+  if(ctx.request.method==="GET" && url.origin==="https://itchylemon.com" && url.pathname==="/store/merch/" && Date.now()<1798893606949){
+    const response=await ctx.next();
+    const headers=new Headers(response.headers);
+    for(const [key,value] of Object.entries(privateHeaders))headers.set(key,value);
+    headers.set("Referrer-Policy","strict-origin");
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+  }
   const publicMusicPaths = new Set(["/store", "/store/", "/store.html", "/store/index.html", "/store/terms", "/store/terms/", "/store/terms.html", "/store/terms/index.html"]);
   if(ctx.env.STORE_PUBLIC_RELEASE==="true" && url.origin==="https://itchylemon.com" && publicMusicPaths.has(url.pathname)){
     const response=await ctx.next();
