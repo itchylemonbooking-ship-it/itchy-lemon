@@ -22,10 +22,17 @@ jobs:
             const browser=await chromium.launch();
             const ctx=await browser.newContext({viewport:{width:540,height:960},deviceScaleFactor:1,recordVideo:{dir:'recording',size:{width:540,height:960}}});
             const page=await ctx.newPage();
+            page.on('response',r=>{if(r.url().includes('spreadshirtmedia')&&r.status()>=400)console.log('Supplier image response',r.status())});
             const r=await page.goto('https://itchylemon.com/store/merch/',{waitUntil:'domcontentloaded'});
             if(r.status()!==200)throw Error('Live MERCH inaccessible: '+r.status());
             await page.waitForSelector('.photo[data-product="hoodie"]');
             await page.waitForTimeout(1000);
+            for(const id of ['hoodie','cap','tote','wide-open-men']){
+              let img=page.locator('.photo[data-product="'+id+'"] img');await img.scrollIntoViewIfNeeded();
+              await page.waitForFunction(id=>{let i=document.querySelector('.photo[data-product="'+id+'"] img');return i?.naturalWidth>0},id,{timeout:10000});
+              console.log('Product loaded',id,await img.evaluate(i=>i.naturalWidth));
+            }
+            await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(500);
             const taps=[];const start=Date.now();
             async function scroll(y,ms=1200){await page.evaluate(async({y,ms})=>{let a=scrollY,t=performance.now();await new Promise(resolve=>{function tick(n){let p=Math.min(1,(n-t)/ms);let q=p*p*(3-2*p);scrollTo(0,a+(y-a)*q);if(p<1)requestAnimationFrame(tick);else resolve()}requestAnimationFrame(tick)})},{y,ms})
             }
@@ -52,7 +59,7 @@ jobs:
             await tap('#cartToggle',750);
             await tap('[data-open-checkout]',1200);
             await page.waitForTimeout(1000);
-            fs.writeFileSync('recording/taps.json',JSON.stringify({taps,origin:page.url(),total:await page.locator('[data-cart-total]').innerText(),checkout:await page.locator('#merchCheckout').innerText()},null,2));
+            fs.writeFileSync('recording/taps.json',JSON.stringify({taps,captureStartSeconds:(start-(await page.evaluate(()=>performance.timeOrigin)))/1000,origin:page.url(),total:await page.locator('[data-cart-total]').innerText(),checkout:await page.locator('#merchCheckout').innerText()},null,2));
             await ctx.close();await browser.close();
           })().catch(e=>{console.error(e);process.exit(1)});
           EOF
